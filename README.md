@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Nicodemox87/ALiS/releases/tag/v0.1.0-alpha.5.21"><strong>Download Windows alpha.5.21</strong></a> ·
+  <a href="https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-Windows-x64-Update-Setup-r2.exe"><strong>Download Windows installer 5.21</strong></a> ·
   <a href="https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-macOS-arm64-Setup.pkg"><strong>Download macOS installer</strong></a> ·
   <a href="docs/USER_GUIDE_IT.md"><strong>Complete user guide / Guida completa</strong></a> ·
   <a href="#getting-started">Getting started</a> ·
@@ -53,9 +53,9 @@ Archaeological LiDAR interpretation is not just a classification problem. It req
 
 **ALiS brings these steps into a connected CloudCompare workflow**, combining geometric analysis, expert annotation and reusable classification models. Its purpose is to support interpretation and reproducible analysis—not to replace archaeological judgement.
 
-> **Previous cross-platform release: 0.1.0-alpha.5.9.** The Windows complete installer below remains a historical/bootstrap option; the separate Mac download is now alpha.5.21. [Historical changes](docs/RELEASE_ALPHA59.md) · [Verified release tests](docs/VALIDATION_ALPHA59.md) · [Updates and privacy](docs/UPDATES.md).
+
 >
-> **Windows and macOS downloads are available separately.** The Windows complete online wizard detects or installs CloudCompare 2.13.2, installs ALiS and prepares Python with ML/deep learning. The Mac package includes CloudCompare, Python and all six classifiers; it requires **Apple Silicon and macOS 27 or later**. This Mac preview is unsigned by Apple and is not notarized.
+
 >
 > **Research alpha:** outputs require operator review. Performance on one survey does not establish accuracy on a different site, sensor or acquisition configuration.
 
@@ -124,69 +124,38 @@ The PointNet-style classifier operates on local XYZ neighbourhoods. It is **not 
 
 ### Windows alpha.5.21 — current plugin and full guide
 
-1. Open the **[5.21 release](https://github.com/Nicodemox87/ALiS/releases/tag/v0.1.0-alpha.5.21)** and download the Windows plugin ZIP plus checksums.
-2. Use an existing CloudCompare **2.13.2 x64 / Qt5** installation. Save your BIN, quit CloudCompare, extract the ZIP, run its `Install_ALiS.cmd` and authorize Windows if required. The verified installer preserves backups; it does not install the host/runtime or touch survey files.
+1. **[Download the Windows installer (.exe)](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-Windows-x64-Update-Setup-r2.exe)** and [verify its SHA256](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-Windows-Update-r2-SHA256SUMS.txt).
+2. Save your BIN and close CloudCompare. Double-click the EXE, check the detected **CloudCompare 2.13.2 stable x64 / Qt5** folder, choose **Verifica**, then **Installa / Aggiorna**. Approve Windows if required. It replaces the old ALiS components with verified backups and automatic rollback on error: **no uninstall needed**. It preserves survey files, models and the existing Python environment. This updater does not install CloudCompare or Python.
 3. Reopen CloudCompare, select the cloud and follow the **[complete operational guide](docs/USER_GUIDE_IT.md)**: Ground → DTM/HAG → features/recovery → annotation/classification → Building cleaning → DFM → save/export.
 
 The guide explains all workspace sections, exact display percentage semantics, why Disk-only fields are not automatically visible in the cloud, resume/recovery, class codes, algorithm controls and common error messages. **[Release details and limitations](docs/RELEASE_ALPHA521.md)**.
 
 ### Choose your download
 
-The following table describes the **older alpha.5.9 complete installers**. For the latest Windows plugin use 5.21 above; the Mac update is pending.
-
 | | Windows | macOS |
 | :--- | :--- | :--- |
-| **Installer** | **[Download Windows complete setup (.exe)](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.9/ALiS-0.1.0-alpha.5.9-Windows-x64-Complete-Setup-r1.exe)** | **[Download macOS (.pkg)](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-macOS-arm64-Setup.pkg)** |
-| **Computer** | Windows x64 | Apple Silicon (M1 or later), **macOS 27+**; no Intel build |
-| **CloudCompare** | Compatible **2.13.2/Qt5** detected or installed automatically | **2.13.2 included** in ALiS.app |
-| **Python and classifiers** | Python + ML/DL installed by the wizard; CPU or optional NVIDIA CUDA | **Python and all six CPU classifiers included** |
-| **Updates** | Optional daily startup check and manual check; confirmed download/installation | Optional daily startup check; manual check and verified download |
-| **Instructions** | [Windows complete setup](docs/WINDOWS_COMPLETE_INSTALLER.md) | [Mac guide and security authorization](docs/MAC_INSTALLER.md) |
+| **Current installer** | **[Windows installer / updater 5.21 (.exe)](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-Windows-x64-Update-Setup-r2.exe)** | **[Mac 5.21 (.pkg)](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-macOS-arm64-Setup.pkg)** |
+| **Host/runtime** | Existing CloudCompare **2.13.2 stable x64 / Qt5** required; Python runtime preserved, not installed | CloudCompare, Python and six CPU classifiers included |
+| **Computer** | Windows x64, .NET Framework 4.x | Apple Silicon, macOS 27+ |
+| **Instructions** | [Update guide, checks and limitations](packaging/windows-update/README.md) | [Mac guide](docs/MAC_INSTALLER.md) |
 
-Both packages are research previews. Choose only the installer for your operating system; exact sizes and SHA256 are attached to the release. The Mac package installs without Homebrew, a compiler or additional runtime downloads. Windows packages and installation steps remain available below.
+Both are unsigned research previews. Do not disable operating-system protections. The Windows EXE is a plugin installer/updater, not the old complete online bootstrapper. **Older Windows installers are retained only in [historical releases](https://github.com/Nicodemox87/ALiS/releases); do not use them to obtain the current plugin.**
 
 ### New: prepare a cloud for an existing model
 
 Open **Classification → Supervised workflow → 7. Classify a cloud → Prepare data for this model**. Choose a cloud already loaded in CloudCompare **or a LAS/LAZ file on disk**, select a trusted saved model and a job folder. ALiS reads the required fields and scales, prepares bounded spatial blocks with neighbourhood overlap, and classifies them without retraining. Completed blocks can be resumed. Review the output report before applying labels.
 
-This workflow requires Python: it is included in the Mac installer; the Windows complete wizard installs an isolated runtime automatically. It preserves every source point; it does not silently downsample or change model radii. Memory limits are estimates, not an OS-enforced quota. Terrain/HAG needs explicit compatible settings. [Instructions, validation and limitations →](docs/MODEL_PREPARATION.md)
+This workflow requires Python: it is included in the Mac installer; the Windows updater preserves the existing runtime; configure Python dependencies separately for a fresh Windows installation. It preserves every source point; it does not silently downsample or change model radii. Memory limits are estimates, not an OS-enforced quota. Terrain/HAG needs explicit compatible settings. [Instructions, validation and limitations →](docs/MODEL_PREPARATION.md)
 
-### Windows installation overview
+### Windows installation and troubleshooting
 
-[![ALiS complete setup: download, verify and close CloudCompare, choose CPU or CUDA, automatically install missing prerequisites and ALiS, open the plugin, then load and select a cloud.](docs/media/install-guide.svg)](docs/WINDOWS_COMPLETE_INSTALLER.md)
+The new wizard detects standard installations and allows a custom folder. It validates the embedded package and 70 payload files, backs up managed files before replacement, verifies the result and attempts rollback on failure. Logs persist under `%LOCALAPPDATA%/ALiS/InstallerLogs`; verified backups are under `CloudCompare/ALiS-Backups`. A Qt6/wrong-version host or running CloudCompare is refused explicitly rather than modified.
 
-**[Complete installation guide →](docs/WINDOWS_COMPLETE_INSTALLER.md)** · [Manual/plugin-only guide](docs/INSTALLATION.md) · [Installation infographic (SVG)](docs/media/install-guide.svg)
+**[Installer/update guide and test scope](packaging/windows-update/README.md)** · [Manual ZIP alternative](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-CloudCompare-2.13.2-Windows-x64.zip) · [Updater source](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-Windows-Update-Source-r2.zip) · [Build plugin from source](BUILDING.md)
 
-### Windows: download 0.1.0-alpha.5.9
+Nine tests passed against the real EXE in isolated fixtures, including old-plugin upgrade, safe reinstall, data preservation, locked-file rollback and corrupt-payload refusal. GUI preflight and native DLL loading also passed. These are not clean-machine, interactive UAC or all-Windows-version certification. The native plugin is unchanged from 5.21. **The EXE is unsigned**; SmartScreen or managed-device policies can still require review. Keep the log and backup if an update fails.
 
-**[Download Windows installer — complete setup](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.9/ALiS-0.1.0-alpha.5.9-Windows-x64-Complete-Setup-r1.exe)** · [Plugin-only installer](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.9/ALiS-0.1.0-alpha.5.9-CloudCompare-2.13.2-Windows-x64-Setup.exe) · [Manual-install ZIP](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.9/ALiS-0.1.0-alpha.5.9-CloudCompare-2.13.2-Windows-x64.zip) · [Plugin source ZIP](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.9/ALiS-0.1.0-alpha.5.9-Source.zip)
-
-[Complete setup SHA-256](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.9/ALiS-Windows-Complete-r1-SHA256SUMS.txt) · [Complete setup source](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.9/ALiS-0.1.0-alpha.5.9-Windows-x64-Complete-Source-r1.zip) · [Plugin-only checksums](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.9/CHECKSUMS_SHA256.txt) · [Release notes](docs/RELEASE_ALPHA59.md) · [Build from source](BUILDING.md)
-
-[Current prerelease](https://github.com/Nicodemox87/ALiS/releases/tag/v0.1.0-alpha.5.9) · [Changes, tests and limits](docs/RELEASE_ALPHA59.md). Historical evidence: [alpha.5.8](docs/VALIDATION_ALPHA58.md), [alpha.5.7 installer](docs/WINDOWS_COMPLETE_VALIDATION.md), [alpha.5.7 native package](docs/RELEASE_VALIDATION.md). [Repository backup downloads](downloads) retain historical packages; use the current release above for updates.
-
-The installer is **unsigned**. Verify its origin and checksum; do not disable security protections. Packages contain no training data, pretrained weights or unpublished paper. The complete online wizard installs prerequisites and the alpha.5.9 plugin; the plugin-only installer/ZIP remain alternatives for managed environments.
-
-| Component | Windows package requirements |
-| :--- | :--- |
-| Operating system | Windows x64 |
-| Host application | CloudCompare **2.13.2 stable**, **Qt 5.15.x** |
-| Native operations | Terrain, features and annotation do not require Python |
-| ML / DL operations | Isolated Python runtime, XGBoost and PyTorch installed by complete setup |
-| GPU | Optional; supported methods and compatible CUDA hardware/runtime only |
-
-ALiS remains a **CloudCompare plugin**, not a standalone application. The new **complete online installer** detects a compatible host or installs one, then installs ALiS and its Python ML/DL runtime. Internet is required; Windows may request administrator confirmations. It does not install GPU drivers or make incompatible Qt6 hosts compatible.
-
-Installation:
-
-1. **Download `...Complete-Setup-r1.exe`** from the Windows button above.
-2. **Check its SHA-256**, save your work and close all CloudCompare windows.
-3. **Run normally** and select **CPU** (includes deep learning) or supported **NVIDIA CUDA**.
-4. **Let the wizard detect/install CloudCompare, ALiS, Python and ML/DL dependencies.** Confirm any administrator prompts and wait for verified success.
-5. **Open CloudCompare**, then ALiS from **Plugins** or its toolbar icon.
-6. **Load a LAS/LAZ copy and select it in the DB tree.** Inspect metadata and coordinate units before processing.
-
-No separate runtime command is needed with complete setup. **Native terrain/features/annotation still do not require Python** when using plugin-only installation. See [details, logs and troubleshooting](docs/WINDOWS_COMPLETE_INSTALLER.md). To uninstall, select ALiS in Windows Installed Apps; user data and Python environments are retained.
+Native terrain/features/annotation do not need Python. ML/DL and block orchestration require the configured Python dependencies; the new updater leaves that runtime unchanged. Fresh installations need a compatible CloudCompare host first. No GPU drivers are installed and the updater does not change registry uninstall entries.
 
 ### macOS: download and install
 
