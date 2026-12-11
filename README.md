@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-Windows-x64-Update-Setup-r2.exe"><strong>Download Windows installer 5.21</strong></a> ·
+  <a href="https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-Windows-x64-Update-Setup-r3.exe"><strong>Download Windows installer 5.21</strong></a> ·
   <a href="https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-macOS-arm64-Setup.pkg"><strong>Download macOS installer</strong></a> ·
   <a href="docs/USER_GUIDE_IT.md"><strong>Complete user guide / Guida completa</strong></a> ·
   <a href="#getting-started">Getting started</a> ·
@@ -38,6 +38,16 @@
 **Regulatory references:** [Regulation (EU) 2024/1689 (AI Act), Article 50](https://eur-lex.europa.eu/eli/reg/2024/1689/oj), concerning transparency for specified AI systems and synthetic content, and [Italian Law 23 September 2025, no. 132, Article 25](https://www.gazzettaufficiale.it/eli/id/2025/09/25/25G00143/sg), concerning human intellectual work created with AI assistance.
 
 **Why this notice:** this is a voluntary development-provenance disclosure, not a statement that these laws require a blanket “AI-generated” label on all AI-assisted software. The [European Commission's Article 50 guidance](https://digital-strategy.ec.europa.eu/en/faqs/transparency-obligations-under-article-50-ai-act) distinguishes source code from synthetic content subject to marking. This notice does not certify legal conformity, change licences or replace expert validation of scientific results. [Full disclosure and legal context](docs/AI_DISCLOSURE.md).
+
+## New Windows preview — 11 December 2026
+
+**[ALiS alpha.5.27 — EXPERIMENTAL](https://github.com/Nicodemox87/ALiS/releases/tag/v0.1.0-alpha.5.27)** · [Complete online installer](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.27/ALiS-0.1.0-alpha.5.27-Windows-x64-Complete-Setup-r1.exe) · [Offline updater for an existing configured host](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.27/ALiS-0.1.0-alpha.5.27-Windows-x64-Experimental-Setup-r3.exe).
+
+Adds bounded background processing, block/resource monitoring, recoverable disk attributes and paged inspection. This is an opt-in research preview, **not production certification**. Back up your BIN first; CloudCompare 2.13.2 x64 / Qt5.15.2 only. The complete wizard installs/checks missing prerequisites; the offline updater does not install host/Python/drivers. Both use the same verified 5.27 plugin. Review the release's tests, checksums and limits.
+
+Windows alpha.5.9–5.26 users with automatic update checks enabled can see the new version on the next successful daily startup check, or **Settings → Updates → Check GitHub now**. No silent download/install, telemetry or guaranteed notification to offline/opted-out users. [Update behaviour](docs/UPDATES.md).
+
+**Keeping the 5.21 plugin?** Its corrected **revision-3 Windows installer** is now available from the 5.21 release; it fixes false rejection of the verified official host when the changelog is missing or has a longer preamble. The 5.21 native plugin is unchanged. **macOS remains at 5.21** with its existing installer and sources; no 5.27 Mac build or Qt6 support is claimed.
 
 ## Why ALiS?
 
@@ -124,7 +134,7 @@ The PointNet-style classifier operates on local XYZ neighbourhoods. It is **not 
 
 ### Windows alpha.5.21 — current plugin and full guide
 
-1. **[Download the Windows installer (.exe)](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-Windows-x64-Update-Setup-r2.exe)** and [verify its SHA256](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-Windows-Update-r2-SHA256SUMS.txt).
+1. **[Download the Windows installer (.exe)](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-Windows-x64-Update-Setup-r3.exe)** and [verify its SHA256](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-Windows-Update-r3-SHA256SUMS.txt).
 2. Save your BIN and close CloudCompare. Double-click the EXE, check the detected **CloudCompare 2.13.2 stable x64 / Qt5** folder, choose **Verifica**, then **Installa / Aggiorna**. Approve Windows if required. It replaces the old ALiS components with verified backups and automatic rollback on error: **no uninstall needed**. It preserves survey files, models and the existing Python environment. This updater does not install CloudCompare or Python.
 3. Reopen CloudCompare, select the cloud and follow the **[complete operational guide](docs/USER_GUIDE_IT.md)**: Ground → DTM/HAG → features/recovery → annotation/classification → Building cleaning → DFM → save/export.
 
@@ -134,7 +144,7 @@ The guide explains all workspace sections, exact display percentage semantics, w
 
 | | Windows | macOS |
 | :--- | :--- | :--- |
-| **Current installer** | **[Windows installer / updater 5.21 (.exe)](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-Windows-x64-Update-Setup-r2.exe)** | **[Mac 5.21 (.pkg)](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-macOS-arm64-Setup.pkg)** |
+| **Current installer** | **[Windows installer / updater 5.21 (.exe)](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-Windows-x64-Update-Setup-r3.exe)** | **[Mac 5.21 (.pkg)](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-macOS-arm64-Setup.pkg)** |
 | **Host/runtime** | Existing CloudCompare **2.13.2 stable x64 / Qt5** required; Python runtime preserved, not installed | CloudCompare, Python and six CPU classifiers included |
 | **Computer** | Windows x64, .NET Framework 4.x | Apple Silicon, macOS 27+ |
 | **Instructions** | [Update guide, checks and limitations](packaging/windows-update/README.md) | [Mac guide](docs/MAC_INSTALLER.md) |
