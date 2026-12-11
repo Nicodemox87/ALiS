@@ -17,7 +17,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-Windows-x64-Update-Setup-r3.exe"><strong>Download Windows installer 5.21</strong></a> ·
+  <a href="https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.27/ALiS-0.1.0-alpha.5.27-Windows-x64-Complete-Setup-r1.exe"><strong>Windows 5.27 — EXPERIMENTAL</strong></a> ·
+  <a href="https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-Windows-x64-Update-Setup-r3.exe"><strong>Windows 5.21 — corrected updater</strong></a> ·
   <a href="https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-macOS-arm64-Setup.pkg"><strong>Download macOS installer</strong></a> ·
   <a href="docs/USER_GUIDE_IT.md"><strong>Complete user guide / Guida completa</strong></a> ·
   <a href="#getting-started">Getting started</a> ·
@@ -51,7 +52,7 @@ Windows alpha.5.9–5.26 users with automatic update checks enabled can see the 
 
 ## Why ALiS?
 
-> **Current Windows and macOS release: 0.1.0-alpha.5.21 — CloudCompare 2.13.2 x64 / Qt5.** [Download and release notes](https://github.com/Nicodemox87/ALiS/releases/tag/v0.1.0-alpha.5.21) · **[Detailed user guide (Italian)](docs/USER_GUIDE_IT.md)** · [All changes and limits](docs/RELEASE_ALPHA521.md).
+> **Public baseline Windows and current macOS: 0.1.0-alpha.5.21 — CloudCompare 2.13.2 x64 / Qt5.** [Download and release notes](https://github.com/Nicodemox87/ALiS/releases/tag/v0.1.0-alpha.5.21) · **[Detailed user guide (Italian)](docs/USER_GUIDE_IT.md)** · [All changes and limits](docs/RELEASE_ALPHA521.md).
 >
 > New: per-view 10–100% point display in Annotation Studio; persistent/recoverable block features; scalar-field management; class/value display filters and guarded processing scope; Ground-preserving requested classes with roof/wall/pole/wire proposals; Building cleaning; DFM with overlap-conflict map and local mean, IDW, TIN or Kriging void filling. Automatic semantic proposals remain experimental and require review.
 >
