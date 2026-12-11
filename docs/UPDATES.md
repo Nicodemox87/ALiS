@@ -10,3 +10,28 @@ The official public GitHub Releases API for `Nicodemox87/ALiS` is queried, inclu
 Older Windows versions do not gain the new startup checker until users manually install alpha.5.9 or later once. Existing Mac automatic checks can discover a new compatible Mac release after its verified assets are published. No loaded plugin DLL is replaced by the checker.
 
 Progressive feature processing, classifiers and scientific models do not update in the background. Saved projects and user models are not deleted by update checks.
+
+## Windows alpha.5.27 experimental announcement — 11 December 2026
+
+The release is explicitly **EXPERIMENTAL / pre-release**. A real complete online
+installer is attached under the exact versioned asset name recognized by the
+existing Windows startup checker; the separate offline revision-3 updater is
+also available for an already configured compatible host. Neither installer is
+silently run by the checker. The complete wizard can install missing official
+CloudCompare/Python prerequisites and checks an isolated ML runtime; it uses the
+same SHA-pinned native 5.27 updater, not renamed older binaries.
+
+With automatic checks enabled, Windows alpha.5.9–5.26 installations can discover
+this release at the next successful startup check (at most once daily), or via
+**ALiS Settings → Updates → Check GitHub now**. Network access to GitHub is needed.
+The official page explains the experimental status before a download/install.
+There is no remote push or user-registration list: installations that are offline,
+have disabled checks, or predate the checker cannot be guaranteed a notification.
+Updating only the 5.21 installer revision cannot alert an installed 5.21 plugin
+because its plugin version has not changed. Mac users keep the compatible 5.21
+package; no Windows-only announcement is presented as a Mac binary update.
+
+For GitHub notifications, users can independently enable **Watch → Custom →
+Releases**. Publishing a release does not provide confirmation that every
+installed user received or read a notice. No mailing list or telemetry was added.
+
