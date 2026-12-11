@@ -37,7 +37,7 @@ public:
         const auto names=s.value("fields").toObject();if(names.size()!=keys.size())return false;
         for(const auto& k:keys){const int i=c.getScalarFieldIndexByName(names.value(k).toString().toUtf8().constData());if(i<0||c.getScalarField(i)->currentSize()!=c.size())return false;}return true;
     }
-    ProgressiveFeatureStore(ccPointCloud* c,const QString& identity,const QStringList& keys,const QJsonObject& config,bool disk=false,bool freshDisk=false):m_cloud(c),m_disk(disk){
+    ProgressiveFeatureStore(ccPointCloud* c,const QString& identity,const QStringList& keys,const QJsonObject& config,bool disk=false,bool freshDisk=false,const std::function<void()>& tick={}):m_cloud(c),m_disk(disk){
         ensure(c&&!keys.isEmpty(),"Progressive features need a cloud and nonempty schema");
         if(disk){
             if(!freshDisk&&compatible(*c,identity,keys,true)){m_state=state(*c,true);return;}
@@ -51,7 +51,7 @@ public:
             history.insert(previous.value("job_id").toString(),previous);
             c->setMetaData("ALiS.featureJobHistory.v1",QJsonDocument(history).toJson(QJsonDocument::Compact));
         }
-        try{for(const auto& k:keys){QString name=QString("ALiS %1 m [%2]").arg(k,token.left(8));int suffix=1;while(c->getScalarFieldIndexByName(name.toUtf8().constData())>=0)name+=QString::number(suffix++);int index=c->addScalarField(name.toUtf8().constData());ensure(index>=0,"Cannot allocate full-cloud feature fields: use fewer features or a smaller cloud");m_indices<<index;c->getScalarField(index)->fill(std::numeric_limits<ScalarType>::quiet_NaN());names.insert(k,name);}}
+        try{for(const auto& k:keys){QString name=QString("ALiS %1 m [%2]").arg(k,token.left(8));int suffix=1;while(c->getScalarFieldIndexByName(name.toUtf8().constData())>=0)name+=QString::number(suffix++);int index=c->addScalarField(name.toUtf8().constData());ensure(index>=0,"Cannot allocate full-cloud feature fields: use fewer features or a smaller cloud");m_indices<<index;c->getScalarField(index)->fill(std::numeric_limits<ScalarType>::quiet_NaN());names.insert(k,name);if(tick)tick();}}
         catch(...){for(int i=m_indices.size()-1;i>=0;--i)c->deleteScalarField(m_indices[i]);throw;}
         m_state={{"schema",2},{"job_id",token},{"identity",identity},{"point_count",double(c->size())},{"config",config},{"fields",names},{"blocks",QJsonObject()},{"selection",QJsonArray()}};
         persist();
@@ -60,6 +60,15 @@ public:
     QJsonObject metadata()const{return m_state;}
     QJsonObject completed()const{return m_state.value("blocks").toObject();}
     void persist(){
+        // A cloud can own multiple immutable attribute archives (new radii/jobs).
+        // Keep every link instead of replacing the previous catalog on a new job.
+        const auto archive=m_state.value("checkpoint_folder").toString();
+        if(!archive.isEmpty()){
+            auto catalogs=QJsonDocument::fromJson(m_cloud->getMetaData("ALiS.attributeArchives.v1").toByteArray()).object();
+            const auto config=m_state.value("config").toObject();
+            catalogs.insert(m_state.value("job_id").toString(),QJsonObject{{"folder",archive},{"identity",m_state.value("identity")},{"geometry_sha256",config.value("coordinate_sha256")},{"point_count",double(m_cloud->size())},{"features",config.value("features")}});
+            m_cloud->setMetaData("ALiS.attributeArchives.v1",QJsonDocument(catalogs).toJson(QJsonDocument::Compact));
+        }
         if(m_disk){
             const auto folder=m_state.value("checkpoint_folder").toString();
             if(!folder.isEmpty()){QSaveFile file(QDir(folder).filePath("disk_features.json"));const auto bytes=QJsonDocument(m_state).toJson();ensure(file.open(QIODevice::WriteOnly)&&file.write(bytes)==bytes.size()&&file.commit(),"Cannot commit disk feature ledger; existing ledger retained");}
@@ -85,7 +94,7 @@ public:
             ensure(hash==entry.value("sha256").toString(),"Disk checkpoint checksum mismatch: existing outputs retained");}
         saved.insert("checkpoint_folder",QDir(folder).absolutePath());cloud.setMetaData(metadataKey(true),QJsonDocument(saved).toJson(QJsonDocument::Compact));return true;
     }
-    void finalizeRanges(){if(!m_disk)for(int i:m_indices)m_cloud->getScalarField(i)->computeMinAndMax();}
+    void finalizeRanges(const std::function<void()>& tick={}){if(!m_disk)for(int i:m_indices){m_cloud->getScalarField(i)->computeMinAndMax();if(tick)tick();}}
     void commitFile(const QString& block,const QString& checkpoint,quint64 rows,const QStringList& keys,const std::function<void()>& tick={},bool deferRanges=false){
         ensure(!completed().contains(block),"Completed blocks are not recomputed implicitly");
         const int columns=m_disk?m_state.value("feature_keys").toArray().size():m_indices.size();ensure(rows>0&&columns==keys.size(),"Invalid streamed feature commit dimensions");
@@ -93,7 +102,7 @@ public:
         // Validate before scattering. Cancellation leaves this core pending;
         // only fields owned by this job have been touched and can be resumed.
         auto blocks=completed();QJsonObject entry{{"points",double(rows)},{"checkpoint",checkpoint}};if(m_disk)entry.insert("sha256",hash);blocks.insert(block,entry);
-        if(!m_disk){FeatureCheckpointReader reader(checkpoint);quint64 n=0;while(reader.valid){for(int col=0;col<columns;++col){float value;std::memcpy(&value,reader.record.constData()+4+col*4,4);m_cloud->getScalarField(m_indices[col])->setValue(reader.row,value);}reader.advance();if(++n%32768==0&&tick)tick();}if(!deferRanges)finalizeRanges();}
+        if(!m_disk){QVector<CCCoreLib::ScalarField*> fields;fields.reserve(columns);for(int col=0;col<columns;++col)fields<<m_cloud->getScalarField(m_indices[col]);FeatureCheckpointReader reader(checkpoint);quint64 n=0;while(reader.valid){for(int col=0;col<columns;++col){float value;std::memcpy(&value,reader.record.constData()+4+col*4,4);fields[col]->setValue(reader.row,value);}reader.advance();if(++n%32768==0&&tick)tick();}if(!deferRanges)finalizeRanges();}
         const auto before=m_state;m_state.insert("blocks",blocks);try{persist();}catch(...){m_state=before;throw;}
     }
     void commit(const QString& block,const QVector<unsigned>& rows,const QVector<float>& values,const QString& checkpoint){

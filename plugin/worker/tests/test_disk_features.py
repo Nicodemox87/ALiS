@@ -98,6 +98,14 @@ class DiskFeaturesTest(unittest.TestCase):
         self.assertEqual(report['pending_feature_points'],self.n//2)
         self.assertTrue(np.isnan(las[report['features'][self.keys[0]]][1::2]).all())
 
+    def test_hag_reuses_original_field_alias_without_recalculation(self):
+        self.columns[4]['name']='qAL_HAG'
+        report=self.export()
+        source=Source(self.output,['hag@0'],True)
+        self.assertEqual(source.columns['hag@0'],report['original_fields']['4'])
+        _,_,attrs=next(source.batches())
+        np.testing.assert_array_equal(attrs['hag@0'],self.rows['attrs'][:,4])
+
     def test_corrupt_hash_retains_previous_target(self):
         self.output.write_bytes(b'prior output')
         self.ledger['blocks']['B0001']['sha256'] = '0'*64

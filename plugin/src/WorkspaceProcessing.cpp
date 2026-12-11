@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "WorkspaceController.h"
 #include "WorkspaceDock.h"
+#include "FeatureGeometryIdentity.h"
 #include "CloudProfile.h"
 #include "PointSelectionDialog.h"
 #include "SemanticParametersDialog.h"
+#include "SemanticFeatureDialog.h"
 #include "BuildingCleaning.h"
 #include "DfmSettingsDialog.h"
 #include "DfmConflictDialog.h"
@@ -11,6 +13,7 @@
 #include <QProgressDialog>
 #include <QScopedValueRollback>
 #include <QApplication>
+#include <QEventLoop>
 #include <ccMainAppInterface.h>
 #include <ccPointCloud.h>
 #include <ccScalarField.h>
@@ -113,6 +116,23 @@ void WorkspaceController::tuneSemanticClasses(){
     if(!m_selectedCloud||m_featureComputationActive)return;
     auto parameters=semanticParametersFromJson(QJsonDocument::fromJson(m_selectedCloud->getMetaData("ALiS.semanticParameters").toByteArray()).object());
     if(semanticParametersDialog(parameters,m_dock)){m_selectedCloud->setMetaData("ALiS.semanticParameters",QJsonDocument(parameters.toJson()).toJson(QJsonDocument::Compact));showReady("Automatic class parameters saved with this cloud. No classification was run; save BIN to retain them. Ground remains locked.");}
+}
+bool WorkspaceController::prepareSemanticInputs(const QSet<int>& requested,SemanticParameters& parameters){
+    if(!m_selectedCloud||!session()||m_featureComputationActive)return false;
+    const bool currentHag=session()->hagRevision()!=0&&m_selectedCloud->getScalarFieldIndexByName(field::HeightAboveGround)>=0&&m_selectedCloud->getMetaData("ALiS.hagGroundRevision").isValid()&&m_selectedCloud->getMetaData("ALiS.hagGroundRevision").toULongLong()==session()->groundRevision();
+    QStringList missing;const auto decision=semanticFeatureDialog(*m_selectedCloud,requested,m_dock->scaleRadii(),session()->hasAppliedGround(),currentHag,parameters,missing,m_dock);
+    if(decision==SemanticFeatureDecision::Cancel)return false;
+    m_selectedCloud->setMetaData("ALiS.semanticParameters",QJsonDocument(parameters.toJson()).toJson(QJsonDocument::Compact));
+    if(decision==SemanticFeatureDecision::Ready)return true;
+    QVector<double> radii;for(const auto& key:missing){const double r=key.section('@',1).toDouble();if(!radii.contains(r))radii<<r;}
+    // Exact missing keys, NOT descriptor x all radii. No unrelated scalar allocation.
+    openSpatialBlocksWithKeys(missing,radii,true);
+    showReady("Missing-input spatial blocks reviewed. Only explicitly selected missing keys were offered; no classification was run. Recover/complete blocks, then rerun Check requirements. Existing feature scales are preserved.");return false;
+}
+void WorkspaceController::reviewSemanticFeatures(){
+    if(!m_selectedCloud||!session()||m_featureComputationActive)return;
+    auto parameters=semanticParametersFromJson(QJsonDocument::fromJson(m_selectedCloud->getMetaData("ALiS.semanticParameters").toByteArray()).object());
+    if(prepareSemanticInputs(m_dock->requestedSemanticClasses(),parameters))showReady("Required inputs are ready on your chosen scales. Optional secondary support is recorded explicitly; no feature calculation or classification was run. Save BIN to retain the settings.");
 }
 void WorkspaceController::computeDfm(double step,bool fill,double edge){
     Q_UNUSED(fill);Q_UNUSED(edge);
@@ -234,6 +254,8 @@ void WorkspaceController::adaptProcessingPreset(){
 bool WorkspaceController::publishComputedFeatures(const std::vector<FeatureRequest>& requests,QStringList& names,QString& error){
     auto it=m_featureEngines.find(m_selectedCloud->getUniqueID());if(it==m_featureEngines.end()){error="No feature engine";return false;}
     QJsonObject index=QJsonDocument::fromJson(featureFieldMetadata(*m_selectedCloud)).object();
+    auto identities=QJsonDocument::fromJson(m_selectedCloud->getMetaData("ALiS.featureGeometry.v1").toByteArray()).object();
+    const auto geometry=featureGeometryIdentity(*m_selectedCloud,[](){QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);});
     for(const auto& request:requests){
         FeatureKey key;key.feature=request.feature;key.radius=request.radius;key.sourceScalarField=request.sourceScalarField;
         const QString identity=serializeModelFeatureKey(key);const bool scoped=session()&&session()->hasWorkingSelection();QString name=scoped?QString():index.value(identity).toString();bool owned=!name.isEmpty();
@@ -246,6 +268,11 @@ bool WorkspaceController::publishComputedFeatures(const std::vector<FeatureReque
         if(!scoped)index.insert(identity,name);else m_selectedCloud->setMetaData("ALiS.partialFeature."+name,"Partial query field; NaN outside frozen selection; NOT a full-cloud feature map entry");names<<name;
         // Persist after each field so even a partial allocation failure remains auditable.
         m_selectedCloud->setMetaData("ALiS.featureFields",QString::fromUtf8(QJsonDocument(index).toJson(QJsonDocument::Compact)));
+        if(!scoped){identities.insert(identity,geometry);m_selectedCloud->setMetaData("ALiS.featureGeometry.v1",QJsonDocument(identities).toJson(QJsonDocument::Compact));}
+        // The authoritative values now live in the cloud and survive BIN.
+        // Do not retain an equally large hidden vector for every published SF.
+        it->second->discard(key);
+        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
     }
     return true;
 }

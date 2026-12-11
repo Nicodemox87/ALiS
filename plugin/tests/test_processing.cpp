@@ -3,12 +3,17 @@
 #include "CloudProfile.h"
 #include "WorkspaceController.h"
 #include "WorkspaceDock.h"
+#include "FeatureSpeedProfiles.h"
+#include "SemanticFeatureInputs.h"
+#include "SemanticFeatureDialog.h"
+#include "FeatureGeometryIdentity.h"
 #include "ModelCatalog.h"
 #include "MlInputFields.h"
 #include "VegetationRules.h"
 #include "FeatureRangeRules.h"
 #include "VegetationScoreIdentity.h"
 #include "PointSelection.h"
+#include "NativeCrashTrace.h"
 #include <QLineEdit>
 #include <QProcess>
 #include <QEventLoop>
@@ -47,6 +52,7 @@
 using namespace alis;
 int benchmarkGround(const QString&,const QString&);
 int spatialDialogRegression();
+int realSpatialFeatureRegression(const QString&,const QString&,const QString&);
 namespace {
 int checks=0;
 void check(bool ok,const char* why){++checks;if(!ok)throw std::runtime_error(why);}
@@ -139,14 +145,25 @@ int featureRegression(const QString& input,const QString& output,const QString& 
     WorkspaceDock dock;WorkspaceController controller(nullptr,&dock);controller.selectCloud(cloud);dock.metricUnitsConfirmationChanged(true);
     int ticks=0;QTimer timer;QObject::connect(&timer,&QTimer::timeout,[&](){++ticks;});timer.start(10);
     const unsigned before=cloud->getNumberOfScalarFields();QElapsedTimer elapsed;elapsed.start();
-    dock.computeFeaturesRequested({"planarity","roughness","verticality"},{.1,.25,.5});
+    const bool standard=qEnvironmentVariableIntValue("ALIS_TEST_AUTOMATIC_STANDARD")==1;
+    const QStringList names=standard?alis::automaticAnalysisFeatures():QStringList{"planarity","roughness","verticality"};const QVector<double> radii=standard?alis::automaticAnalysisRadii():QVector<double>{.1,.25,.5};const unsigned expected=unsigned(names.size()*radii.size());
+    dock.computeFeaturesRequested(names,radii);
     const qint64 computeMs=elapsed.elapsed();timer.stop();
-    check(cloud->getNumberOfScalarFields()==before+9,"all nine feature SF published for every LAS point");check(ticks>0,"GUI heartbeat during real-cloud calculation");
-    elapsed.restart();dock.computeFeaturesRequested({"planarity","roughness","verticality"},{.1,.25,.5});const qint64 reusedMs=elapsed.elapsed();
-    check(cloud->getNumberOfScalarFields()==before+9,"repeat computation reuses fields");
+    check(cloud->getNumberOfScalarFields()==before+expected,"all requested feature SF published for every LAS point");check(ticks>0,"GUI heartbeat during real-cloud calculation");
+    elapsed.restart();dock.computeFeaturesRequested(names,radii);const qint64 reusedMs=elapsed.elapsed();
+    check(cloud->getNumberOfScalarFields()==before+expected,"repeat computation reuses fields");
     check(QDir().mkpath(output),"output folder");BinFilter bin;FileIOFilter::SaveParameters sp;sp.alwaysDisplaySaveDialog=false;
     check(bin.saveToFile(cloud,QDir(output).filePath("feature_regression.bin"),sp)==CC_FERR_NO_ERROR,"save full cloud and computed SF");
-    QJsonObject report{{"source",input},{"points",double(cloud->size())},{"subsampled",false},{"computed_fields",9},{"compute_ms",double(computeMs)},{"cached_ms",double(reusedMs)},{"gui_heartbeats",ticks}};
+      ccHObject reloaded;check(bin.loadFile(QDir(output).filePath("feature_regression.bin"),reloaded,lp)==CC_FERR_NO_ERROR,"reopen real cloud feature BIN");
+      ccHObject::Container reopenedClouds;reloaded.filterChildren(reopenedClouds,true,CC_TYPES::POINT_CLOUD);check(reopenedClouds.size()==1,"one real cloud reopened");auto* loaded=static_cast<ccPointCloud*>(reopenedClouds.front());
+      check(loaded->size()==cloud->size()&&loaded->getNumberOfScalarFields()==cloud->getNumberOfScalarFields()&&loaded->hasColors()==cloud->hasColors(),"real BIN preserves point/field/color counts");
+      for(unsigned i=0;i<cloud->size();++i){const auto a=cloud->getPoint(i),b=loaded->getPoint(i);check(a->x==b->x&&a->y==b->y&&a->z==b->z,"real BIN geometry/source order exact");if(cloud->hasColors()){const auto ca=cloud->getPointColor(i),cb=loaded->getPointColor(i);check(ca.r==cb.r&&ca.g==cb.g&&ca.b==cb.b,"real BIN RGB exact");}}
+      for(unsigned f=0;f<cloud->getNumberOfScalarFields();++f){check(QString(cloud->getScalarFieldName(f))==QString(loaded->getScalarFieldName(f)),"real BIN field name/order exact");for(unsigned i=0;i<cloud->size();++i){const auto a=cloud->getScalarField(f)->getValue(i),b=loaded->getScalarField(f)->getValue(i);check(a==b||(std::isnan(a)&&std::isnan(b)),"real BIN all original and computed scalar values exact");}}
+      WorkspaceDock reopenedDock;WorkspaceController reopenedController(nullptr,&reopenedDock);reopenedController.selectCloud(loaded);reopenedDock.metricUnitsConfirmationChanged(true);
+      elapsed.restart();reopenedDock.computeFeaturesRequested(names,radii);const auto reopenReuseMs=elapsed.elapsed();
+      const auto status=reopenedDock.findChild<QLabel*>("ALiS.Workspace.Status");check(status&&status->text().contains("already exist")&&loaded->getNumberOfScalarFields()==cloud->getNumberOfScalarFields(),"real reopened BIN reuses persisted SFs without calculation/allocation");
+      QJsonObject report{{"source",input},{"points",double(cloud->size())},{"subsampled",false},{"computed_fields",int(expected)},{"automatic_standard",standard},{"compute_ms",double(computeMs)},{"cached_ms",double(reusedMs)},{"gui_heartbeats",ticks},{"bin_all_points_and_scalar_values_compared",true},{"reopened_reuse_ms",double(reopenReuseMs)}};
+      if(standard){std::vector<bool> ground(cloud->size());auto* working=cloud->getScalarField(cloud->getScalarFieldIndexByName(field::WorkingAsprs));for(unsigned i=0;i<cloud->size();++i)ground[i]=working->getValue(i)==2;QString error;check(controller.session()->setGroundPreview(ground,error)&&controller.session()->applyGroundPreview(error),"test uses existing certified Ground, no ground filter recalculation");const auto mapping=cloud->getMetaData("ALiS.featureFields").toByteArray();elapsed.restart();dock.vegetationPreviewRequested(0,1.,12,.5,2.,QDir(output).filePath("vegetation"));const auto vegetation=QJsonDocument::fromJson(cloud->getMetaData("ALiS.vegetationPreview").toByteArray()).object();check(vegetation.value("scale_policy").toObject().value("mode").toString()=="shared_prepared"&&cloud->getMetaData("ALiS.featureFields").toByteArray()==mapping,"real default vegetation reuses all prepared geometry without new scalar feature schema");report.insert("shared_vegetation_preview_ms",double(elapsed.elapsed()));report.insert("shared_vegetation_preview_passed",true);}
     QFile file(QDir(output).filePath("feature_regression.json"));check(file.open(QIODevice::WriteOnly),"report");file.write(QJsonDocument(report).toJson());std::cout<<QJsonDocument(report).toJson().constData()<<std::endl;return 0;
 }
 void featureRangeIntegrationTests(){
@@ -215,9 +232,64 @@ void portableScoreTests(){
     loaded->translate(CCVector3(-1,0,0));loaded->deleteScalarField(loaded->getScalarFieldIndexByName("model_feature_0"));
     check(vegetationScoreFingerprint(*loaded,fields,error).isEmpty(),"missing feature rejects identity");
 }
+void sharedAutomaticFeatureTests(){
+    ccPointCloud cloud("Shared automatic feature fixture");check(cloud.reserve(441),"shared fixture allocation");
+    std::vector<bool> ground;for(int y=0;y<21;++y)for(int x=0;x<21;++x){cloud.addPoint(CCVector3(x*.1f,y*.1f,x<4?0.f:float(1+.15*std::sin(x*.6)*std::cos(y*.4))));ground.push_back(x<4);}
+    int cls=cloud.addScalarField("Classification");for(unsigned i=0;i<cloud.size();++i)cloud.getScalarField(cls)->setValue(i,ground[i]?2.f:6.f);cloud.getScalarField(cls)->computeMinAndMax();
+    std::cerr<<"[shared-feature-tests] creating workspace"<<std::endl;
+    WorkspaceDock dock;WorkspaceController controller(nullptr,&dock);controller.selectCloud(&cloud);dock.metricUnitsConfirmationChanged(true);
+    check(dock.scaleRadii()==alis::automaticAnalysisRadii()&&dock.selectedFeatureIds().size()==8,"new default has eight common descriptors and three bounded radii, no hidden 5/10 m");
+    auto* shared=dock.findChild<QCheckBox*>("ALiS.Workspace.Terrain.Vegetation.SharedScales");check(shared&&shared->isChecked(),"vegetation shares prepared scales by default");
+    QString error;check(controller.session()->setGroundPreview(ground,error)&&controller.session()->applyGroundPreview(error),"reuse applied synthetic Ground");
+    std::cerr<<"[shared-feature-tests] calculating native standard fields"<<std::endl;
+    dock.computeFeaturesRequested(alis::automaticAnalysisFeatures(),alis::automaticAnalysisRadii());
+    std::cerr<<"[shared-feature-tests] native standard fields completed"<<std::endl;
+    const auto fields=QJsonDocument::fromJson(cloud.getMetaData("ALiS.featureFields").toByteArray()).object();check(fields.size()==24,"24 computed standard fields");
+    cloud.setMetaData("ALiS.featureGeometry.v1",QByteArray());
+    cloud.setMetaData(alis::ProgressiveFeatureStore::metadataKey(),QJsonDocument(QJsonObject{{"fields",fields},{"config",QJsonObject{{"coordinate_sha256",alis::featureGeometryIdentity(cloud)}}},{"blocks",QJsonObject{{"B0001",QJsonObject{{"points",double(cloud.size())}}}}}}).toJson(QJsonDocument::Compact));
+    dock.computeFeaturesRequested(alis::automaticAnalysisFeatures(),alis::automaticAnalysisRadii());
+    const auto* reuseStatus=dock.findChild<QLabel*>("ALiS.Workspace.Status");check(reuseStatus&&reuseStatus->text().contains("already exist"),"completed in-cloud block fields reused without copying into a new feature cache");
+    const auto needs=alis::semanticFeatureNeeds(QSet<int>{3,4,5,6,128,129,130,131},.25,1.);
+    check(alis::missingSemanticFeatures(cloud,needs.required+needs.secondary).isEmpty(),"standard inputs cover every default semantic geometric class including poles/wires");
+    for(const char* name:{"planarity@10","sphericity@10"}){int i=cloud.addScalarField(name);cloud.getScalarField(i)->fill(NAN);cloud.getScalarField(i)->computeMinAndMax();}
+    check(alis::resolvedSemanticRadii(cloud,0,-1)==QVector<double>({.25,1.}),"automatic defaults ignore empty larger-radius placeholders");
+    QTemporaryDir output;check(output.isValid(),"shared vegetation report directory");
+    dock.vegetationPreviewRequested(0,1.,12,.5,2.,output.path());
+    const auto report=QJsonDocument::fromJson(cloud.getMetaData("ALiS.vegetationPreview").toByteArray()).object();
+    check(report.value("scale_policy").toObject().value("mode").toString()=="shared_prepared","vegetation succeeds after feature cache release using saved scalar fields");
+    check(report.value("radii_metres").toArray()==QJsonArray({.25,.5,1.}),"vegetation uses exact prepared scale triplet");
+    check(QJsonDocument::fromJson(cloud.getMetaData("ALiS.featureFields").toByteArray()).object()==fields,"vegetation creates no second feature schema");
+    const auto count=cloud.getNumberOfScalarFields();dock.vegetationPreviewRequested(1,1.,12,.5,2.,output.path());check(cloud.getNumberOfScalarFields()==count,"second vegetation preset reuses geometry and preview fields");
+    shared->setChecked(false);dock.vegetationPreviewRequested(0,1.,12,.5,2.,output.path());
+    const auto adaptive=QJsonDocument::fromJson(cloud.getMetaData("ALiS.vegetationPreview").toByteArray()).object();check(adaptive.value("scale_policy").toObject().value("schema").toString()=="alis-vegetation-scale-policy/2","explicit adaptive-scale mode still works using published scalars");
+}
+int semanticDialogRegression(){
+    ccPointCloud cloud("Missing semantic input dialog fixture");
+    check(cloud.reserve(1),"semantic dialog fixture allocation");
+    cloud.addPoint(CCVector3(0,0,0));
+    SemanticParameters parameters;parameters.primaryRadius=.5;parameters.secondaryRadius=0;
+    QStringList missing;
+    QTimer::singleShot(0,[&](){
+        auto* modal=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        check(modal!=nullptr,"semantic requirements dialog opens");
+        auto* prepare=modal->findChild<QPushButton*>("ALiS.Automatic.PrepareMissing");
+        check(prepare&&prepare->isEnabled(),"prepare missing button available");
+        prepare->click();
+    });
+    const auto decision=semanticFeatureDialog(cloud,{3,4,5,128,129,130,131},{.25,.5,1.},true,true,parameters,missing,nullptr);
+    check(decision==SemanticFeatureDecision::PrepareMissing,"prepare missing decision survives dialog close");
+    check(missing==QStringList({"planarity@0.5","sphericity@0.5","normal_z_absolute@0.5","linearity@0.5","z_range@0.5"}),"exact missing inputs survive dialog destruction");
+    std::cout<<"Semantic dialog regression passed: "<<checks<<" checks\n";
+    return 0;
+}
 void tests(){
+    std::cerr<<"[processing-tests] shared automatic feature integration"<<std::endl;
+    sharedAutomaticFeatureTests();
+    std::cerr<<"[processing-tests] portable score integration"<<std::endl;
     portableScoreTests();
+    std::cerr<<"[processing-tests] vegetation rules"<<std::endl;
 	vegetationRulesTests();
+    std::cerr<<"[processing-tests] feature range integration"<<std::endl;
 	featureRangeIntegrationTests();
 	std::cerr<<"[processing-tests] logic and first workspace"<<std::endl;
     ProcessingPreset p;p.name="Test recipe";p.base=groundPresetParameters(GroundPreset::CloudCompareReference,.01);p.features=QStringList{"planarity","roughness"};p.radii={1.5,2.5};
@@ -271,7 +343,9 @@ void tests(){
         check(heartbeats>0&&controller.selectedCloud()==&cloud,"feature computation pumps GUI while guarding selection reentrancy");
         check(cloud.getNumberOfScalarFields()==before+4,"automatic publication of every feature/radius");
         auto mapping=QJsonDocument::fromJson(cloud.getMetaData("ALiS.featureFields").toString().toUtf8()).object();check(mapping.size()==4,"persistent feature identity map");
-        dock.computeFeaturesRequested(p.features,p.radii);check(cloud.getNumberOfScalarFields()==before+4,"recompute reuses owned fields without duplicates");
+        heartbeat.start(0);dock.computeFeaturesRequested(p.features,p.radii);heartbeat.stop();check(controller.selectedCloud()==&cloud,"geometry validation guards timer-driven selection reentrancy");check(cloud.getNumberOfScalarFields()==before+4,"recompute reuses owned fields without duplicates");
+        check(QJsonDocument::fromJson(cloud.getMetaData("ALiS.featureGeometry.v1").toByteArray()).object().size()==4,"full geometry identities persisted per published field");
+        auto* reuseStatus=dock.findChild<QLabel*>("ALiS.Workspace.Status");check(reuseStatus&&reuseStatus->text().contains("already exist"),"published scalar reuse does not recompute discarded cache");
         QTimer::singleShot(0,[&](){auto dialogs=dock.findChildren<QProgressDialog*>();for(auto* dialog:dialogs){dialog->cancel();QMetaObject::invokeMethod(dialog,"canceled",Qt::DirectConnection);}});
         dock.computeFeaturesRequested({"planarity"},{3.5});check(cloud.getNumberOfScalarFields()==before+4,"canceled computation never publishes partial scalar fields");
         check(cloud.reserveTheRGBTable(),"RGB allocation");for(unsigned i=0;i<cloud.size();++i)cloud.addColor(ccColor::Rgb(10,20,30));
@@ -412,6 +486,7 @@ void tests(){
         check(session->applyAsprsPredictions(.5,error)&&working->getValue(0)==2&&working->getValue(1)==2&&working->getValue(2)==6&&working->getValue(3)!=6,"Apply predictions retains exact Ground and all outside working selection");
         session->clearWorkingSelection();check(session->applyManualAsprs({1},1,error),"edit Ground revision");check(!session->applyAsprsPredictions(.5,error)&&error.contains("Ground changed"),"stale automatic proposals refuse Apply after Ground change");
         for(const auto& key:QStringList{"planarity@2","planarity@4","sphericity@2","sphericity@4","normal_z_absolute@2"}){int index=selectedCloud.addScalarField(QString("ALiS %1 m [cleaning fixture]").arg(key).toUtf8());selectedCloud.getScalarField(index)->fill(key.startsWith("sphericity")?.3f:.1f);}
+        for(const char* name:{"Return Number","Number of Returns"}){const int index=selectedCloud.addScalarField(name);selectedCloud.getScalarField(index)->fill(1);}
         std::cerr<<"[processing-tests] building cleaning preview"<<std::endl;const auto trustedBefore=session->trustedTrainingCount();check(controller.previewBuildingCleaning(false,true,error),qPrintable("cleaning preview: "+error));std::cerr<<"[processing-tests] building cleaning apply"<<std::endl;check(working->getValue(2)==6,"Cleaning preview leaves Working unchanged");check(controller.applyBuildingCleaning(error),qPrintable("cleaning apply: "+error));check(working->getValue(2)==1&&working->getValue(0)==2&&session->trustedTrainingCount()==trustedBefore,"Cleaning removes canopy from building, preserves Ground and creates no Trusted labels");check(session->undo(error)&&working->getValue(2)==6,"Building cleaning Apply is undoable");std::cerr<<"[processing-tests] building cleaning complete"<<std::endl;
         dock.computeFeaturesRequested({"neighbor_count"},{2});const auto fullMap=selectedCloud.getMetaData("ALiS.featureFields").toByteArray();const auto fullName=QJsonDocument::fromJson(fullMap).object().value("neighbor_count@2").toString();check(!fullName.isEmpty(),"full feature map fixture");auto* fullField=selectedCloud.getScalarField(selectedCloud.getScalarFieldIndexByName(fullName.toUtf8()));const auto fullValue=fullField->getValue(2);const auto fieldsBeforePartial=selectedCloud.getNumberOfScalarFields();check(session->setWorkingSelection({0,0,1,0,0,0},error),"partial query fixture");dock.computeFeaturesRequested({"neighbor_count"},{2});check(selectedCloud.getNumberOfScalarFields()==fieldsBeforePartial+1&&selectedCloud.getMetaData("ALiS.featureFields").toByteArray()==fullMap&&fullField->getValue(2)==fullValue,"scoped features never overwrite full fields or identity map");auto* partial=selectedCloud.getScalarField(selectedCloud.getNumberOfScalarFields()-1);check(std::isfinite(partial->getValue(2))&&!std::isfinite(partial->getValue(0))&&QString::fromUtf8(partial->getName()).contains("[selection]"),"partial feature values are NaN outside selection, retain full neighbour support");session->clearWorkingSelection();
         const QString shots=qEnvironmentVariable("QAL_TEST_SCREENSHOTS");if(!shots.isEmpty()){dock.resize(480,900);dock.show();QApplication::processEvents();check(dock.grab().save(QDir(shots).filePath("selection_controls.png")),"render selection control");QTimer::singleShot(0,[&](){auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());if(!dialog)return;dialog->resize(540,650);QApplication::processEvents();check(dialog->grab().save(QDir(shots).filePath("building_cleaning_dialog.png")),"render building cleaning control");dialog->reject();});dock.buildingCleaningRequested();}
@@ -429,4 +504,18 @@ void tests(){
     std::cout<<"Processing tests passed: "<<checks<<" checks\n";
 }
 }
-int main(int argc,char** argv){QApplication app(argc,argv);QFontDatabase::addApplicationFont("C:/Windows/Fonts/segoeui.ttf");app.setFont(QFont("Segoe UI",9));QStandardPaths::setTestModeEnabled(true);app.setOrganizationName("ALiSTests");app.setApplicationName("ProcessingTests");try{if(argc==2&&QString::fromLocal8Bit(argv[1])=="--spatial-blocks-regression")return spatialDialogRegression();if(argc==8&&QString::fromLocal8Bit(argv[1])=="--vegetation-model-regression")return vegetationModelRegression(QString::fromLocal8Bit(argv[2]),QString::fromLocal8Bit(argv[3]),QString::fromLocal8Bit(argv[4]),QString::fromLocal8Bit(argv[5]),QString::fromLocal8Bit(argv[6]),QString::fromLocal8Bit(argv[7]));if(argc==5&&QString::fromLocal8Bit(argv[1])=="--vegetation-regression")return vegetationRegression(QString::fromLocal8Bit(argv[2]),QString::fromLocal8Bit(argv[3]),QString::fromLocal8Bit(argv[4]));if(argc==5&&QString::fromLocal8Bit(argv[1])=="--feature-regression")return featureRegression(QString::fromLocal8Bit(argv[2]),QString::fromLocal8Bit(argv[3]),QString::fromLocal8Bit(argv[4]));if(argc==4&&QString::fromLocal8Bit(argv[1])=="--benchmark")return benchmarkGround(QString::fromLocal8Bit(argv[2]),QString::fromLocal8Bit(argv[3]));tests();return 0;}catch(const std::exception& e){std::cerr<<"FAIL: "<<e.what()<<std::endl;return 1;}}
+int main(int argc,char** argv){
+    installAlisTestCrashTrace();
+    QApplication app(argc,argv);QFontDatabase::addApplicationFont("C:/Windows/Fonts/segoeui.ttf");app.setFont(QFont("Segoe UI",9));QStandardPaths::setTestModeEnabled(true);app.setOrganizationName("ALiSTests");app.setApplicationName("ProcessingTests");
+    try{
+        const auto arg=[&](int i){return QString::fromLocal8Bit(argv[i]);};
+        if(argc==2&&arg(1)=="--semantic-dialog-regression")return semanticDialogRegression();
+        if(argc==2&&arg(1)=="--spatial-blocks-regression")return spatialDialogRegression();
+        if(argc==5&&arg(1)=="--real-spatial-feature-regression")return realSpatialFeatureRegression(arg(2),arg(3),arg(4));
+        if(argc==8&&arg(1)=="--vegetation-model-regression")return vegetationModelRegression(arg(2),arg(3),arg(4),arg(5),arg(6),arg(7));
+        if(argc==5&&arg(1)=="--vegetation-regression")return vegetationRegression(arg(2),arg(3),arg(4));
+        if(argc==5&&arg(1)=="--feature-regression")return featureRegression(arg(2),arg(3),arg(4));
+        if(argc==4&&arg(1)=="--benchmark")return benchmarkGround(arg(2),arg(3));
+        tests();return 0;
+    }catch(const std::exception& e){std::cerr<<"FAIL: "<<e.what()<<std::endl;return 1;}
+}

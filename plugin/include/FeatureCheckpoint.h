@@ -40,7 +40,7 @@ public:
         if(readRows==rows){valid=false;return;}
         const int stride=4+int(columns)*4;
         if(cursor+stride>buffer.size()){buffer=file.read(qint64(std::max(1,1048576/stride))*stride);cursor=0;}
-        checkpointCheck(cursor+stride<=buffer.size(),"Truncated checkpoint record");record=buffer.mid(cursor,stride);cursor+=stride;
+        checkpointCheck(cursor+stride<=buffer.size(),"Truncated checkpoint record");record.resize(stride);std::memcpy(record.data(),buffer.constData()+cursor,stride);cursor+=stride;
         std::memcpy(&row,record.constData(),4);checkpointCheck(readRows==0||row>last,"Duplicate/unsorted checkpoint point ID");last=row;++readRows;
         for(quint32 f=0;f<columns;++f){float v;std::memcpy(&v,record.constData()+4+f*4,4);checkpointCheck(!std::isinf(v),"Infinite checkpoint feature");}valid=true;
     }

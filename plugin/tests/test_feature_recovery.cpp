@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "FeatureRecovery.h"
+#include "AutonomousFeatureRecovery.h"
 #include "SemanticGeometry.h"
 #include "PointSelection.h"
 #include "BuildingCleaning.h"
 #include "SemanticParametersDialog.h"
+#include "SemanticFeatureDialog.h"
 #include "PointSelectionDialog.h"
 #include "DfmInterpolation.h"
 #include "DfmConflictDialog.h"
@@ -21,11 +23,7 @@ int checks=0;
 void check(bool ok,const char* message){++checks;checkpointCheck(ok,message);}
 template<class F> void refuses(F f){bool failed=false;try{f();}catch(const std::exception&){failed=true;}check(failed,"Unsafe operation must be refused");}
 void json(const QString& p,const QJsonObject& value){QFile f(p);check(f.open(QIODevice::WriteOnly),"fixture open");f.write(QJsonDocument(value).toJson());}
-int main(int argc,char** argv){QApplication app(argc,argv);
-#ifdef Q_OS_WIN
-    QFontDatabase::addApplicationFont("C:/Windows/Fonts/segoeui.ttf");app.setFont(QFont("Segoe UI",9));
-#endif
-try{
+int main(int argc,char** argv){QApplication app(argc,argv);QFontDatabase::addApplicationFont("C:/Windows/Fonts/segoeui.ttf");app.setFont(QFont("Segoe UI",9));try{
     QTemporaryDir dir;ccPointCloud cloud("fixture");check(cloud.reserve(6),"point allocation");for(int i=0;i<6;++i)cloud.addPoint(CCVector3(float(i),0,0));
     int original=cloud.addScalarField("Original");cloud.getScalarField(original)->fill(7);
     const auto originalStats=inspectScalarField(*cloud.getScalarField(original));check(originalStats.finite==6&&originalStats.minimum==7&&originalStats.maximum==7&&originalStats.mean==7,"Scalar statistics: counts/minimum/maximum/mean");
@@ -45,6 +43,22 @@ try{
     QJsonObject manifest{{"schema","alis-spatial-blocks-2"},{"config",config},{"identity",identity},{"blocks",QJsonArray{a,b}}};json(dir.filePath("blocks.json"),manifest);
     refuses([&]{inspectFeatureRecovery(cloud,dir.path(),"wrong");});check(cloud.getNumberOfScalarFields()==1,"Mismatch has no mutation");
     auto audit=inspectFeatureRecovery(cloud,dir.path(),"fixture");check(audit.value("covered").toInt()==6,"Exact ownership");
+    const auto legacyIdentity=identity;
+    const auto signedBytes=QJsonDocument(config).toJson(QJsonDocument::Indented);
+    identity=QString::fromLatin1(QCryptographicHash::hash(signedBytes,QCryptographicHash::Sha256).toHex());
+    const auto portable=checkpoint("P0001",0,6);manifest["identity"]=identity;manifest["identity_config_utf8"]=QString::fromUtf8(signedBytes);manifest["blocks"]=QJsonArray{portable};json(dir.filePath("blocks.json"),manifest);
+    check(inspectFeatureRecovery(cloud,dir.path(),"fixture").value("covered").toInt()==6,"Portable autonomous identity uses exact signed JSON bytes");
+    ccPointCloud portableCloud("portable");check(portableCloud.reserve(6),"portable allocation");for(int i=0;i<6;++i)portableCloud.addPoint(CCVector3(float(i),0,0));
+    QFile archiveManifest(dir.filePath("blocks.json"));check(archiveManifest.open(QIODevice::ReadOnly),"portable manifest opens");const auto originalManifest=archiveManifest.readAll();archiveManifest.close();
+    const auto portableAudit=inspectFeatureRecovery(portableCloud,dir.path(),"fixture");
+    refuses([&]{restoreAutonomousFeatureFields(portableCloud,dir.path(),portableAudit,1);});check(portableCloud.getNumberOfScalarFields()==0,"low RAM refusal does not allocate fields");
+    const auto restored=restoreAutonomousFeatureFields(portableCloud,dir.path(),portableAudit,quint64(8)*1024*1024*1024);
+    const auto restoredNames=restored.value("fields").toObject();for(int j=0;j<2;++j){auto* sf=portableCloud.getScalarField(portableCloud.getScalarFieldIndexByName(restoredNames.value(keys[j]).toString().toUtf8()));for(unsigned i=0;i<6;++i)check(sf->getValue(i)==i*(j+1),"portable adaptive IDs restore exact native values");}
+    check(archiveManifest.open(QIODevice::ReadOnly)&&archiveManifest.readAll()==originalManifest,"portable recovery never rewrites archive manifest");archiveManifest.close();
+    restoreAutonomousFeatureFields(portableCloud,dir.path(),portableAudit,quint64(8)*1024*1024*1024);check(portableCloud.getNumberOfScalarFields()==2,"portable repeat reuses fields instead of allocating duplicates");
+    manifest["identity_config_utf8"]=QString::fromUtf8(signedBytes)+" ";json(dir.filePath("blocks.json"),manifest);refuses([&]{inspectFeatureRecovery(cloud,dir.path(),"fixture");});
+    manifest["identity_config_utf8"]="{}";json(dir.filePath("blocks.json"),manifest);refuses([&]{inspectFeatureRecovery(cloud,dir.path(),"fixture");});
+    identity=legacyIdentity;manifest["identity"]=identity;manifest.remove("identity_config_utf8");manifest["blocks"]=QJsonArray{a,b};json(dir.filePath("blocks.json"),manifest);
     ProgressiveFeatureStore store(&cloud,identity,keys,config);store.setOutputFolder(dir.path());store.commitFile("B0001",a.value("file").toString(),3,keys,{},true);
     ProgressiveFeatureStore resume(&cloud,identity,keys,config);check(resume.completed().size()==1,"Resume retains committed core");resume.commitFile("B0002",b.value("file").toString(),3,keys,{},true);resume.finalizeRanges();
     auto names=resume.metadata().value("fields").toObject();for(int j=0;j<2;++j){auto* sf=cloud.getScalarField(cloud.getScalarFieldIndexByName(names.value(keys[j]).toString().toUtf8()));for(unsigned i=0;i<6;++i)check(sf->getValue(i)==i*(j+1),"Exact recovered value");}
@@ -83,6 +97,8 @@ try{
     for(auto key:QStringList{"planarity@2","sphericity@2","normal_z_absolute@2","planarity@4","sphericity@4"}){auto* sf=structure.getScalarField(structure.addScalarField(key.toUtf8()));sf->fill(key.startsWith("sphericity")?.05f:.8f);if(key.startsWith("normal"))for(unsigned i=0;i<structure.size();++i)sf->setValue(i,i<48?1.f:0.f);structureMapping[key]=key;}
     structure.setMetaData("ALiS.featureFields",QJsonDocument(structureMapping).toJson());for(auto name:{"Return Number","Number of Returns"})structure.getScalarField(structure.addScalarField(name))->fill(1);
     auto built=classifySemanticGeometry(structure,std::vector<bool>(structure.size(),false),QSet<int>{6});check(std::all_of(built.labels.begin(),built.labels.end(),[](int c){return c==6;}),"Connected walls and roof accepted");
+    SemanticParameters singleStructure;singleStructure.primaryRadius=2;singleStructure.secondaryRadius=0;singleStructure.planarCoarse=1;singleStructure.coarseSphericity=0;
+    built=classifySemanticGeometry(structure,std::vector<bool>(structure.size(),false),QSet<int>{6},{},singleStructure);check(std::all_of(built.labels.begin(),built.labels.end(),[](int c){return c==6;}),"Disabled secondary structure thresholds never constrain primary-only classification");
     structure.getScalarField(structure.getScalarFieldIndexByName("normal_z_absolute@2"))->fill(1);
     built=classifySemanticGeometry(structure,std::vector<bool>(structure.size(),false),QSet<int>{6});check(std::all_of(built.labels.begin(),built.labels.end(),[](int c){return c==1;}),"Planarity without wall support does not become building");
     structure.getScalarField(structure.addScalarField("qAL_ASPRS_Working"))->fill(6);
@@ -113,7 +129,35 @@ try{
     ccPointCloud recoveredNames;check(recoveredNames.reserve(2),"name recovery fixture");recoveredNames.addPoint(CCVector3(0,0,0));recoveredNames.addPoint(CCVector3(1,0,0));
     for(auto key:QStringList{"planarity@2","sphericity@2","normal_z_absolute@2","planarity@4","sphericity@4"})recoveredNames.getScalarField(recoveredNames.addScalarField(QString("ALiS %1 m [fixture]").arg(key).toUtf8()))->fill(.2f);
     const unsigned nameCount=recoveredNames.getNumberOfScalarFields();classifySemanticGeometry(recoveredNames,{true,false},QSet<int>{2});check(recoveredNames.getNumberOfScalarFields()==nameCount,"Geometry resolves physical SF names without identity map or allocation");
-    recoveredNames.getScalarField(0)->fill(std::numeric_limits<float>::quiet_NaN());refuses([&]{classifySemanticGeometry(recoveredNames,{true,false},QSet<int>{2});});check(recoveredNames.getNumberOfScalarFields()==nameCount,"Missing/empty inputs never compute or allocate features");
+    recoveredNames.getScalarField(0)->fill(std::numeric_limits<float>::quiet_NaN());classifySemanticGeometry(recoveredNames,{true,false},QSet<int>{2});check(recoveredNames.getNumberOfScalarFields()==nameCount,"Ground-only never requires or allocates geometric fields");
+    {
+        ccPointCloud arbitrary;check(arbitrary.reserve(6),"arbitrary-scale fixture");for(int i=0;i<6;++i)arbitrary.addPoint(CCVector3(i,0,0));
+        for(const auto& id:QStringList{"planarity","sphericity"})arbitrary.getScalarField(arbitrary.addScalarField(semanticFeatureKey(id,.7).toUtf8()))->fill(id=="sphericity"?.3f:.1f);
+        auto* ah=arbitrary.getScalarField(arbitrary.addScalarField("qAL_HAG"));for(unsigned i=0;i<6;++i)ah->setValue(i,heights[i]);
+        const auto fieldCount=arbitrary.getNumberOfScalarFields();SemanticParameters selectedScale;selectedScale.primaryRadius=.7;selectedScale.secondaryRadius=0;
+        auto classified=classifySemanticGeometry(arbitrary,{true,false,false,false,false,false},QSet<int>{2,3,4,5},{},selectedScale);
+        check(classified.labels==std::vector<std::int16_t>({2,3,4,5,1,4}),"Vegetation works at chosen 0.7 m only, without normals or 2/4 m fields");
+        check(classified.provenance.value("feature_scales_m").toArray()==QJsonArray{.7},"Exact chosen single scale recorded");
+        auto absent=selectedScale;absent.primaryRadius=1.3;refuses([&]{classifySemanticGeometry(arbitrary,{true,false,false,false,false,false},QSet<int>{3},{},absent);});
+        absent=selectedScale;absent.secondaryRadius=3;refuses([&]{classifySemanticGeometry(arbitrary,{true,false,false,false,false,false},QSet<int>{3},{},absent);});
+        const auto requirements=semanticFeatureNeeds({3,4,5},.7,3);check(requirements.required==QStringList{"planarity@0.7","sphericity@0.7"}&&requirements.secondary==QStringList{"planarity@3","sphericity@3"},"Class-dependent primary requirements and optional secondary inputs");
+        check(semanticFeatureNeeds({2},.7,3).required.isEmpty(),"Ground-only feature requirements empty");
+        check(semanticFeatureNeeds({128},.7,0).required.contains("normal_z_absolute@0.7")&&!semanticFeatureNeeds({3},.7,0).required.contains("normal_z_absolute@0.7"),"Normals mandatory for structures, not vegetation");
+        const auto linearNeeds=semanticFeatureNeeds({130,131},.7,3);check(linearNeeds.required.contains("linearity@0.7")&&linearNeeds.required.contains("z_range@0.7")&&!linearNeeds.required.contains("normal_z_absolute@0.7"),"Poles/wires need linearity/range but no structural normal");
+        bool requirementsUi=false;QStringList missingInputs;auto uiParameters=selectedScale;
+        QTimer::singleShot(0,[&](){auto* d=qobject_cast<QDialog*>(QApplication::activeModalWidget());if(!d)return;auto* primary=d->findChild<QComboBox*>("ALiS.Automatic.PrimaryRadius");auto* second=d->findChild<QComboBox*>("ALiS.Automatic.SecondaryRadius");auto* go=d->findChild<QPushButton*>("ALiS.Automatic.RequirementsContinue");auto* calc=d->findChild<QPushButton*>("ALiS.Automatic.PrepareMissing");if(primary&&second&&go&&calc){requirementsUi=primary->count()==2&&primary->currentData().toDouble()==.7&&go->isEnabled()&&!calc->isEnabled();second->setCurrentIndex(second->findData(3.));requirementsUi&=!go->isEnabled()&&calc->isEnabled();const auto screenshotFolder=qEnvironmentVariable("QAL_TEST_SCREENSHOTS");if(!screenshotFolder.isEmpty()){QDir().mkpath(screenshotFolder);QApplication::processEvents();check(d->grab().save(QDir(screenshotFolder).filePath("automatic_feature_requirements.png")),"Render chosen-scale feature requirements preview");}calc->click();}else d->reject();});
+        const auto choice=semanticFeatureDialog(arbitrary,{3,4,5},{.7,3},true,true,uiParameters,missingInputs,nullptr);
+        check(requirementsUi&&choice==SemanticFeatureDecision::PrepareMissing&&missingInputs==requirements.secondary,"Preflight offers exact missing selected-scale inputs, not a Cartesian-product recalculation");
+        check(arbitrary.getNumberOfScalarFields()==fieldCount,"Checking requirements allocates no scalar field and runs no computation");
+        for(const auto& id:QStringList{"planarity","sphericity"})arbitrary.getScalarField(arbitrary.addScalarField(semanticFeatureKey(id,3).toUtf8()))->fill(id=="sphericity"?.3f:.1f);
+        classified=classifySemanticGeometry(arbitrary,{true,false,false,false,false,false},QSet<int>{3,4,5},{},uiParameters);check(classified.labels[1]==3&&classified.provenance.value("feature_scales_m").toArray()==QJsonArray{.7,3},"Requested non-preset secondary scale used after completion");
+        auto restoredParameters=semanticParametersFromJson(uiParameters.toJson());check(restoredParameters.primaryRadius==.7&&restoredParameters.secondaryRadius==3,"Chosen semantic scales persist with settings");
+        arbitrary.setMetaData("ALiS.partialFeature.planarity@0.7",true);refuses([&]{classifySemanticGeometry(arbitrary,{true,false,false,false,false,false},QSet<int>{3},{},uiParameters);});arbitrary.removeMetaData("ALiS.partialFeature.planarity@0.7");
+        arbitrary.setMetaData(ProgressiveFeatureStore::metadataKey(),QJsonDocument(QJsonObject{{"fields",QJsonObject{{"planarity@0.7","planarity@0.7"}}},{"blocks",QJsonObject{{"B0001",QJsonObject{{"points",2}}}}}}).toJson());check(!semanticFeatureField(arbitrary,"planarity",.7),"Incomplete block coverage rejected even when some values are finite");arbitrary.removeMetaData(ProgressiveFeatureStore::metadataKey());
+        arbitrary.getScalarField(arbitrary.getScalarFieldIndexByName("sphericity@0.7"))->fill(std::numeric_limits<float>::quiet_NaN());refuses([&]{classifySemanticGeometry(arbitrary,{true,false,false,false,false,false},QSet<int>{3},{},uiParameters);});
+        for(const auto& id:QStringList{"planarity","sphericity","linearity","z_range"})for(double r:{1.,3.}){auto* f=lines.getScalarField(lines.addScalarField(semanticFeatureKey(id,r).toUtf8()));auto* original=lines.getScalarField(lines.getScalarFieldIndexByName(semanticFeatureKey(id,2).toUtf8()));for(unsigned i=0;i<lines.size();++i)f->setValue(i,original->getValue(i));}
+        SemanticParameters lineScale;lineScale.primaryRadius=1;lineScale.secondaryRadius=3;auto scaledLines=classifySemanticGeometry(lines,std::vector<bool>(lines.size(),false),{130,131},{},lineScale);for(unsigned i=0;i<lines.size();++i)check(scaledLines.labels[i]==(i<48?131:130),"Wire/pole thresholds follow selected radii rather than fixed 2/4 m");
+    }
     {
         const double nan=std::numeric_limits<double>::quiet_NaN();std::vector<double> heights(25,10);std::vector<unsigned char> observed(25,1);heights[12]=nan;observed[12]=0;DfmFillOptions options;options.method=DfmFillMethod::LocalMean;options.radius=2;auto result=fillDfmVoids(5,5,1,heights,observed,options);check(heights[12]==10&&result.filled==1,"Local mean fills one supported void without changing observations");
         heights.assign(25,0);heights[12]=nan;heights[13]=10;options.method=DfmFillMethod::InverseDistance;options.maximumLocalRange=20;options.maximumMeanDeviation=0;result=fillDfmVoids(5,5,1,heights,observed,options);check(!std::isfinite(heights[12])&&result.deviation==1&&heights[13]==10,"IDW estimate exceeding local-mean limit is rejected, never clipped or smoothing observations");

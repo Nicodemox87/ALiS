@@ -3,6 +3,8 @@
 #include "FeatureEngine.h"
 #include "GroundFilter.h"
 #include "TerrainEngine.h"
+#include "FeatureSearchBudget.h"
+#include "ProcessMemoryLimit.h"
 #include <ccPointCloud.h>
 #include <GenericProgressCallback.h>
 #include <QApplication>
@@ -38,6 +40,12 @@ int main(int argc,char**argv){
  try{
   check(argc==2,"Usage: ALiS_prepare_block <request.json>"); QFile jf(QString::fromLocal8Bit(argv[1]));check(jf.open(QIODevice::ReadOnly),"Cannot read request");
   const auto j=QJsonDocument::fromJson(jf.readAll()).object(); QDir dir(j.value("directory").toString());
+  ProcessMemoryLimit processLimit;
+  const double requestedMemory=j.value("memory_bytes").toDouble();
+  if(requestedMemory>0&&ProcessMemoryLimit::supported()){
+   check(std::isfinite(requestedMemory)&&requestedMemory<18446744073709551616.&&processLimit.apply(std::uint64_t(requestedMemory)),"Cannot enforce isolated worker resource ceiling; no point allocation started");
+   std::cout<<"PROCESS_MEMORY_LIMIT bytes="<<std::uint64_t(requestedMemory)<<" os_enforced=true"<<std::endl;
+  }
   const auto n=j.value("point_count").toVariant().toULongLong();check(n>0&&n<=std::numeric_limits<unsigned>::max(),"Invalid point count");
   QFile xyz(dir.filePath("xyz.f64"));check(xyz.open(QIODevice::ReadOnly)&&quint64(xyz.size())==n*24,"Invalid XYZ file");
   ccPointCloud cloud("ALiS bounded block");check(cloud.reserve(unsigned(n)),"XYZ allocation failed");
@@ -53,6 +61,8 @@ int main(int argc,char**argv){
   }
   ComputeReport report;std::string error;ComputeOptions opts;opts.maxThreadCount=j.value("threads").toInt(4);
   if(j.value("memory_bytes").toDouble()>0)opts.additionalMemoryBudget=size_t(j.value("memory_bytes").toDouble());
+  opts.automaticNeighbourhoodBudget=true;
+  std::cout<<"SEARCH_BUDGET candidates="<<featureCandidateBudget(opts.additionalMemoryBudget,opts.maxThreadCount)<<" threads="<<opts.maxThreadCount<<" exact_radii=preserved"<<std::endl;
   std::vector<unsigned char> queryMask;
   if(j.contains("query_indices_file")){
    const QString name=j.value("query_indices_file").toString();check(name=="query_indices.u32","Unsupported core query file");

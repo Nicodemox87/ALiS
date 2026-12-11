@@ -2,8 +2,13 @@
 #include "WorkspaceController.h"
 #include "PlatformPaths.h"
 #include "MemorySafety.h"
+#include "FeatureGeometryIdentity.h"
+#include "FeatureSearchBudget.h"
 
 #include "WorkspaceDock.h"
+#include "CloudWorkPaths.h"
+#include <QLineEdit>
+#include <QCheckBox>
 #include "CloudProfile.h"
 #include "AnnotationStudio.h"
 #include "ModelResultsDialog.h"
@@ -301,6 +306,7 @@ namespace alis
 	{
 		connect(m_dock,&WorkspaceDock::pointSelectionRequested,this,&WorkspaceController::openPointSelection);
 		connect(m_dock,&WorkspaceDock::semanticParametersRequested,this,&WorkspaceController::tuneSemanticClasses);
+		connect(m_dock,&WorkspaceDock::semanticFeatureRequirementsRequested,this,&WorkspaceController::reviewSemanticFeatures);
 		connect(m_dock,&WorkspaceDock::buildingCleaningRequested,this,&WorkspaceController::openBuildingCleaning);
 		connect(m_dock,&WorkspaceDock::computeDfmRequested,this,&WorkspaceController::computeDfm);
 		connect(m_dock,&WorkspaceDock::cloudProfileRequested,this,[this](){refreshCloudProfile(true,true);});
@@ -388,7 +394,9 @@ namespace alis
 				m_selectedCloud->removeMetaData(QStringLiteral("ALiS.metricUnitsConfirmed"));
 			}
 			m_cloudProfile.insert(QStringLiteral("metricConfirmed"),confirmed);
-			refreshCloudProfile(confirmed,false);
+			// Confirming coordinate units is not permission to build a full-cloud
+			// nearest-neighbour index. Spacing is measured by explicit Analyse only.
+			refreshCloudProfile(false,false);
 			if (confirmed)
 			{
 				updateModelFeatureChoices();
@@ -617,11 +625,12 @@ namespace alis
 			m_estimatedDensityPerSquareMetre = m_cloudProfile.value(QStringLiteral("nnDensity2D")).toDouble();
 			m_dock->setCatalogCloudProfile(m_cloudProfile);
 			m_dock->setCloudProfileText(cloudProfileText(m_cloudProfile));
-			if (m_metricUnitsConfirmed && !m_cloudProfile.contains(QStringLiteral("nnMedian"))) refreshCloudProfile(true, false);
+			// Keep cached spacing if present; never allocate a global octree merely
+			// because a large source was selected or reopened.
 		}
 		else
 		{
-			refreshCloudProfile(m_metricUnitsConfirmed, true);
+			refreshCloudProfile(false, true);
 		}
 		syncGroundParametersToDock();
 		updateDockState();
@@ -674,6 +683,11 @@ namespace alis
 				: (m_metricUnitsConfirmed ? QStringLiteral("metres (explicit user confirmation)")
 				: QStringLiteral("unknown; confirm that coordinates are metres")));
 		m_dock->setSessionInfo(m_selectedCloud->getName(), s->entityUid(), s->pointCount(), units, s->dirty());
+		if(auto* edit=m_dock->findChild<QLineEdit*>("ALiS.Workspace.Terrain.Vegetation.Output")){
+			if(edit->text().isEmpty()||edit->text()==edit->property("ALiS.autoOutputPath").toString()){
+				const auto root=cloudSourceDirectory(*m_selectedCloud);const auto path=root.isEmpty()?QString():QDir(root).filePath("ALiS/vegetation-tests");edit->setText(path);edit->setProperty("ALiS.autoOutputPath",path);
+			}
+		}
 		m_dock->setMetricUnitConfirmation(m_metricUnitsConfirmed, m_metricUnitsLockedByMetadata);
 		const QString groundSummary = s->hasGroundPreview()
 			? QStringLiteral("Preview available - review before Apply")
@@ -1035,16 +1049,17 @@ namespace alis
 		if(outputDirectory.trimmed().isEmpty() || !QDir().mkpath(outputDirectory)){showError(QStringLiteral("Choose a writable report folder."));return;}
 		const quint64 sourceRevision=s->sourceRevision();
 		const qint64 started=QDateTime::currentMSecsSinceEpoch();
-		if(!m_cloudProfile.contains(QStringLiteral("nnMedian")))refreshCloudProfile(true,false);
-		const auto scales=vegetation::radii(m_cloudProfile.value("nnMedian").toDouble(.1),m_cloudProfile.value("nnDensity2D").toDouble(),maximumRadius,static_cast<unsigned>(targetNeighbors),fineRadiusLimit);
+		const auto* shared=m_dock->findChild<QCheckBox*>("ALiS.Workspace.Terrain.Vegetation.SharedScales");const bool sharedScales=shared&&shared->isChecked();
+		std::array<double,3> scales;
+		if(sharedScales){const auto prepared=cleanPositiveRadii(m_dock->scaleRadii());if(prepared.size()<3){showError("Vegetation geometry needs three prepared scales. Select three in Prepare > Features, or explicitly disable shared scales to use adaptive r/2r/4r. No hidden feature calculation started.");return;}scales={{prepared.front(),prepared[prepared.size()/2],prepared.back()}};}
+		else{if(!m_cloudProfile.contains(QStringLiteral("nnMedian")))refreshCloudProfile(true,false);scales=vegetation::radii(m_cloudProfile.value("nnMedian").toDouble(.1),m_cloudProfile.value("nnDensity2D").toDouble(),maximumRadius,static_cast<unsigned>(targetNeighbors),fineRadiusLimit);}
 		const QVector<double> radii{scales[0],scales[1],scales[2]};
 		computeFeatures({"neighbor_count","planarity","sphericity","surface_variation","roughness"},radii);
 		if(m_selectedCloud!=cloud || session()!=s || s->sourceRevision()!=sourceRevision){showError(QStringLiteral("Cloud changed; run vegetation preview again."));return;}
-		auto engine=m_featureEngines.find(cloud->getUniqueID());if(engine==m_featureEngines.end())return;
 		const FeatureId ids[]={FeatureId::NeighborCount,FeatureId::Planarity,FeatureId::Sphericity,FeatureId::SurfaceVariation,FeatureId::Roughness};
-		const std::vector<ScalarType>* values[3][5]={};
-		for(int r=0;r<3;++r)for(int f=0;f<5;++f){FeatureKey k;k.feature=ids[f];k.radius=scales[r];values[r][f]=engine->second->cachedValues(k);
-			if(!values[r][f] || values[r][f]->size()!=cloud->size()){showError(QStringLiteral("Feature computation incomplete/canceled. Previous vegetation result was not replaced."));return;}}
+		const CCCoreLib::ScalarField* values[3][5]={};
+		for(int r=0;r<3;++r)for(int f=0;f<5;++f){values[r][f]=semanticFeatureField(*cloud,featureUiId(ids[f]),scales[r]);
+			if(!values[r][f] || values[r][f]->currentSize()!=cloud->size()){showError(QStringLiteral("Feature computation incomplete/canceled. Recover saved blocks as scalar fields, or calculate the missing fields. Previous vegetation result was not replaced."));return;}}
 		auto alias=[cloud](const QStringList& names)->ccScalarField*{for(unsigned i=0;i<cloud->getNumberOfScalarFields();++i){QString name=QString::fromUtf8(cloud->getScalarFieldName(i)).toLower().remove(QRegularExpression("[^a-z0-9]"));if(names.contains(name))return static_cast<ccScalarField*>(cloud->getScalarField(i));}return nullptr;};
 		const auto* rn=alias({"returnnumber","returnindex"});const auto* nr=alias({"numberofreturns","numberofreturn","numberofechoes","numberofechos"});
 		const auto* trusted=scalar(field::AsprsTrainingClass);
@@ -1058,7 +1073,7 @@ namespace alis
 		std::vector<float> category,evidence,asprs;QJsonObject report;std::array<quint64,5> histogram{};QString failure;
 		try{
 			auto future=std::async(std::launch::async,[&](){
-				auto observation=[&](unsigned i,int r){vegetation::Observation o;o.count=(*values[r][0])[i];o.planarity=(*values[r][1])[i];o.scattering=(*values[r][2])[i];o.variation=(*values[r][3])[i];o.roughnessRatio=std::abs((*values[r][4])[i])/scales[r];return o;};
+				auto observation=[&](unsigned i,int r){vegetation::Observation o;o.count=values[r][0]->getValue(i);o.planarity=values[r][1]->getValue(i);o.scattering=values[r][2]->getValue(i);o.variation=values[r][3]->getValue(i);o.roughnessRatio=std::abs(values[r][4]->getValue(i))/scales[r];return o;};
 				std::vector<vegetation::Observation> sample;sample.reserve(30000);
 				// Deterministic bounded sample, excluding Ground and existing semantic
 				// noise/water. Labels are NOT used to learn decision thresholds.
@@ -1105,6 +1120,7 @@ namespace alis
 		progress.hide();m_dock->setBusy(false);if(!failure.isEmpty()){showError(failure);return;}
 		const qint64 elapsed=QDateTime::currentMSecsSinceEpoch()-started;
 		report.insert("scale_policy",QJsonObject{{"schema","alis-vegetation-scale-policy/2"},{"target_neighbors_initial_estimate",targetNeighbors},{"fine_radius_limit_m",fineRadiusLimit},{"maximum_radius_m",maximumRadius},{"rule","sqrt(k/(pi*rho)); clamp fine scale, then r/2r/4r. Actual per-point support checked. No universal density invariance."}});
+		if(sharedScales)report.insert("scale_policy",QJsonObject{{"schema","alis-vegetation-scale-policy/3"},{"mode","shared_prepared"},{"rule","Three prepared scales: smallest / middle / largest. Reuse verified full-cloud scalar fields; calculate only missing fields. No density-derived additional schema."}});
 		report.insert("elapsed_ms",double(elapsed));report.insert("source_revision",QString::number(s->sourceRevision()));report.insert("source_uid",QString::number(cloud->getUniqueID()));
 		report.insert("created_utc",QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
 		const QString path=QDir(outputDirectory).filePath(QStringLiteral("vegetation_%1.json").arg(QDateTime::currentDateTimeUtc().toString("yyyyMMdd_HHmmss_zzz")));
@@ -1215,16 +1231,40 @@ namespace alis
 			for (double radius : cleanPositiveRadii(radiiMetres)) { FeatureRequest request; request.feature = feature; request.radius = radius; requests.push_back(request); }
 		}
 		if (requests.empty()) { showError(QStringLiteral("Only HAG was selected; compute it in Terrain.")); return; }
+		QScopedValueRollback<bool> computing(m_featureComputationActive, true);
+		// Published full-cloud SFs are authoritative after cache release/reopen.
+		// Empty placeholders and selection-only fields are not reusable results.
+		if(!session()||!session()->hasWorkingSelection()){
+			const auto mapping=QJsonDocument::fromJson(featureFieldMetadata(*m_selectedCloud)).object();
+			const auto identities=QJsonDocument::fromJson(m_selectedCloud->getMetaData("ALiS.featureGeometry.v1").toByteArray()).object();
+			const auto progressive=ProgressiveFeatureStore::state(*m_selectedCloud);const auto owned=progressive.value("fields").toObject();quint64 covered=0;const auto blocks=progressive.value("blocks").toObject();for(auto it=blocks.begin();it!=blocks.end();++it)covered+=quint64(it.value().toObject().value("points").toDouble());
+			const auto progressiveGeometry=progressive.value("config").toObject().value("coordinate_sha256").toString();
+			const bool completeProgressive=covered==m_selectedCloud->size()&&!progressiveGeometry.isEmpty();
+			const auto geometry=identities.isEmpty()&&!completeProgressive?QString():featureGeometryIdentity(*m_selectedCloud,[](){QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);});
+			requests.erase(std::remove_if(requests.begin(),requests.end(),[&](const FeatureRequest& r){
+				FeatureKey k;k.feature=r.feature;k.radius=r.radius;k.sourceScalarField=r.sourceScalarField;
+				const auto name=mapping.value(serializeModelFeatureKey(k)).toString();
+				const bool trustedDirect=!geometry.isEmpty()&&identities.value(serializeModelFeatureKey(k)).toString()==geometry;
+				const bool trustedProgressive=!geometry.isEmpty()&&completeProgressive&&progressiveGeometry==geometry&&owned.value(serializeModelFeatureKey(k)).toString()==name;
+				if(!trustedDirect&&!trustedProgressive)return false;
+				const int i=name.isEmpty()?-1:m_selectedCloud->getScalarFieldIndexByName(name.toUtf8().constData());
+				if(i<0)return false;const auto* sf=m_selectedCloud->getScalarField(i);
+				return sf->currentSize()==m_selectedCloud->size()&&std::isfinite(sf->getMin())&&std::isfinite(sf->getMax());
+			}),requests.end());
+			if(requests.empty()){showReady(QStringLiteral("Selected features already exist as computed Scalar Fields. No calculation or allocation started; empty placeholders are not reused."));return;}
+		}
 		const auto initialFreeRam=availableRamBytes();
-		const double estimatedBytes = double(m_selectedCloud->size()) * (128.0 + 12.0 * requests.size())
-			+ 4.0*std::min<unsigned>(m_selectedCloud->size(),200000)*96.0;
+		// Cache is released field-by-field during publication: one output matrix
+		// plus one transient SF, not three resident copies of every feature.
+		const auto candidates=featureCandidateBudget(initialFreeRam*2/5,4);
+		const double estimatedBytes = double(m_selectedCloud->size()) * (128.0 + 4.0 * (requests.size()+1))
+			+ 4.0*std::min<quint64>(m_selectedCloud->size(),candidates)*96.0;
 		if (estimatedBytes > double(initialFreeRam) * .40) {
 			if(session()&&session()->hasWorkingSelection()){showError("Selected feature queries exceed available memory. Spatial blocks do not yet support the frozen selection; no full-cloud fallback was started.");return;}
 			showReady(QStringLiteral("Full-cloud features need approximately %1 GiB. Opening Spatial blocks instead: Disk only stores results without full-cloud SF allocation. No model is required.").arg(estimatedBytes / (1024.*1024.*1024.), 0, 'f', 1));
-			if(m_app)openSpatialBlocks();
+			m_featureComputationActive=false;if(m_app)openSpatialBlocks();
 			return;
 		}
-		QScopedValueRollback<bool> computing(m_featureComputationActive, true);
 		m_dock->setBusy(true); m_dock->setProgress(QStringLiteral("Multiscale features"), 0, 0, false);
 		ccProgressDialog progress(true, m_dock);
 		progress.setWindowModality(Qt::ApplicationModal);
@@ -1238,6 +1278,7 @@ namespace alis
 		if(session()&&session()->hasWorkingSelection()){queryMask.resize(m_selectedCloud->size());for(unsigned i=0;i<m_selectedCloud->size();++i)queryMask[i]=session()->inWorkingSelection(i)?1:0;options.queryMask=&queryMask;}
 		options.additionalMemoryBudget=static_cast<std::size_t>(initialFreeRam*2/5);
 		options.maxThreadCount=4;
+		options.automaticNeighbourhoodBudget=true;
 		FeatureProgress workerProgress;
 		connect(&progress, &QProgressDialog::canceled, &progress, [&]() { workerProgress.canceled.store(true); });
 		progress.show();
@@ -1359,8 +1400,10 @@ namespace alis
 
 	QString WorkspaceController::createMlJobDirectory(const QString& prefix, QString& error) const
 	{
-		const QString root = QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation))
-			.filePath(QStringLiteral("ALiS/ml"));
+		QString sourceDirectory=m_selectedCloud?cloudSourceDirectory(*m_selectedCloud):QString();
+		if(sourceDirectory.isEmpty())sourceDirectory=QFileDialog::getExistingDirectory(m_dock,QStringLiteral("Choose a workspace beside the source cloud"));
+		if(sourceDirectory.isEmpty()){error=QStringLiteral("Choose a source-local workspace; no files were created.");return {};}
+		const QString root = QDir(sourceDirectory).filePath(QStringLiteral("ALiS/ml"));
 		if (!QDir().mkpath(root))
 		{
 			error = QStringLiteral("Cannot create the ML workspace: %1").arg(root);
@@ -2180,15 +2223,13 @@ namespace alis
 			if(!session()->hasAppliedGround()){showError(QStringLiteral("Calculate and Apply Ground first. Automatic classes reuse that mask."));return;}
 			QSet<int> requested;for(const auto& value:algorithm.section(':',1).split(',',Qt::SkipEmptyParts))requested.insert(value.toInt());
 			if(requested.isEmpty()){showError(QStringLiteral("Choose at least one class. Other is always retained."));return;}
-			if((requested.contains(3)||requested.contains(4)||requested.contains(5)||requested.contains(130)||requested.contains(131))&&(session()->hagRevision()==0||m_selectedCloud->getScalarFieldIndexByName(field::HeightAboveGround)<0||!m_selectedCloud->getMetaData("ALiS.hagGroundRevision").isValid()||m_selectedCloud->getMetaData("ALiS.hagGroundRevision").toULongLong()!=session()->groundRevision())){
-				showError(QStringLiteral("Vegetation, poles and wires need HAG verified against the current applied Ground. Calculate DTM/HAG in Terrain first (also for legacy HAG without provenance); missing or stale heights must not silently turn everything into Other."));return;
-			}
+			auto parameters=semanticParametersFromJson(QJsonDocument::fromJson(m_selectedCloud->getMetaData("ALiS.semanticParameters").toByteArray()).object());
+			if(!prepareSemanticInputs(requested,parameters))return;
 			if(m_featureComputationActive)return;QScopedValueRollback<bool> guard(m_featureComputationActive,true);
 			ccProgressDialog progress(true,m_dock);progress.setWindowModality(Qt::ApplicationModal);progress.setMinimumDuration(0);progress.setWindowTitle(QStringLiteral("ALiS — geometry class proposals"));progress.show();
 			m_dock->setBusy(true);
 			try {
 				const auto started=QDateTime::currentMSecsSinceEpoch();
-				const auto parameters=semanticParametersFromJson(QJsonDocument::fromJson(m_selectedCloud->getMetaData("ALiS.semanticParameters").toByteArray()).object());
 				const auto selection=m_pointSelections.find(m_selectedCloud->getUniqueID());const auto* mask=session()->hasWorkingSelection()&&selection!=m_pointSelections.end()?&selection->second.mask:nullptr;
 				auto result=classifySemanticGeometry(*m_selectedCloud,session()->appliedGroundMask(),requested,[&](){QApplication::processEvents();if(progress.wasCanceled())throw std::runtime_error("Classification canceled; existing labels retained");},parameters,mask);
 				if(!session()->setAsprsPredictions(result.labels,result.scores,result.provenance,QDateTime::currentMSecsSinceEpoch()-started,error))throw std::runtime_error(error.toStdString());

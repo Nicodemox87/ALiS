@@ -12,6 +12,7 @@
 #include <QByteArray>
 #include <QStringList>
 #include <QVector>
+#include <QSet>
 #include <QPointer>
 
 #include <memory>
@@ -27,6 +28,7 @@ namespace alis
 {
 	class WorkspaceDock;
 	class AnnotationStudio;
+	struct SemanticParameters;
 
 	class WorkspaceController final : public QObject
 	{
@@ -51,6 +53,7 @@ namespace alis
 
 	private:
 		void openSpatialBlocks();
+		void openSpatialBlocksWithKeys(const QStringList& keys,const QVector<double>& radii,bool exactMissing=false);
 		void prepareModelData(const QString& python, const QString& worker, const QString& model);
 		ALiSSession* ensureSession(QString& error);
 		void connectDock();
@@ -59,6 +62,8 @@ namespace alis
 		void syncDisplayControls();
 		void openPointSelection();
 		void tuneSemanticClasses();
+		void reviewSemanticFeatures();
+		bool prepareSemanticInputs(const QSet<int>& requested,SemanticParameters& parameters);
 		void openBuildingCleaning();
 		bool allowFullCloudOperation(const QString& operation);
 		void enforcePointSelection();

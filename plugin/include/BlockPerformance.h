@@ -7,13 +7,13 @@
 namespace alis {
 // Scheduling heuristics, not a hard OS memory quota or a promised completion time.
 inline std::uint64_t automaticWorkerBudget(std::uint64_t available){
-    const double gib=1073741824.;const double reserve=std::max(gib*2,available*.4);
+    const double gib=1073741824.;const double reserve=std::max(gib*4,available*.4);
     return std::uint64_t(std::max(0.,std::min(gib*24,std::min(available*.5,double(available)-reserve))));
 }
 inline int maximumFeatureThreads(int logical){return std::max(1,std::min(32,logical-2));}
 inline int recommendedFeatureThreads(int logical){return std::min(24,maximumFeatureThreads(logical));}
 inline std::uint64_t boundedManualWorkerBudget(std::uint64_t available,std::uint64_t requested){
-    const double reserve=std::max(2147483648.,available*.25);
+    const double reserve=std::max(4294967296.,available*.25);
     return std::uint64_t(std::max(0.,std::min(double(requested),double(available)-reserve)));
 }
 inline double suggestedGridSide(double points,double area,double halo,double bytesPerPoint,std::uint64_t budget){

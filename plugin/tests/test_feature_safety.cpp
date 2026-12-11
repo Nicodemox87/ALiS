@@ -2,9 +2,12 @@
 #include "FeatureEngine.h"
 #include "WindowsUpdates.h"
 #include "QuantileSelection.h"
+#include "CloudWorkPaths.h"
+#include "FeatureGeometryIdentity.h"
 #include <ccPointCloud.h>
 #include <GenericProgressCallback.h>
 #include <QApplication>
+#include <QTemporaryDir>
 #include <iostream>
 #include <stdexcept>
 #include <cmath>
@@ -20,6 +23,7 @@ struct Cancel final : CCCoreLib::GenericProgressCallback {
 };
 int main(int argc,char** argv) {
 	QApplication app(argc,argv);
+	std::cout.setf(std::ios::unitbuf);std::cerr.setf(std::ios::unitbuf);
 	int checks=0;
 	auto check=[&](bool ok,const char* message){++checks;if(!ok)throw std::runtime_error(message);};
 	try {
@@ -28,6 +32,11 @@ int main(int argc,char** argv) {
 		for(int z=0;z<10;++z)for(int y=0;y<10;++y)for(int x=0;x<10;++x)
 			cloud.addPoint(CCVector3(float(x)*.01f,float(y)*.01f,float(z)*.01f));
 		alis::FeatureEngine engine(&cloud);alis::ComputeReport report;std::string error;
+		const auto identity=alis::featureGeometryIdentity(cloud);
+		check(identity==alis::featureGeometryIdentity(cloud),"geometry identity stable");
+		const auto saved=*cloud.getPoint(222);*const_cast<CCVector3*>(cloud.getPoint(222))=CCVector3(.041f,.041f,.041f);
+		check(identity!=alis::featureGeometryIdentity(cloud),"interior same-count geometry edit invalidates persisted feature reuse");
+		*const_cast<CCVector3*>(cloud.getPoint(222))=saved;
 		std::vector<alis::FeatureRequest> requests={{alis::FeatureId::NeighborCount,.015,""},{alis::FeatureId::Planarity,.015,""},{alis::FeatureId::ZMedian,.015,""}};
 		alis::ComputeOptions tinyBudget;tinyBudget.additionalMemoryBudget=1;
 		check(!engine.compute(requests,report,error,nullptr,tinyBudget) && error.find("budget")!=std::string::npos,"memory guard fails before allocations");
@@ -39,6 +48,14 @@ int main(int argc,char** argv) {
 		alis::ComputeOptions dense;dense.maxNeighbourhoodCandidates=100;
 		check(!engine.compute({{alis::FeatureId::NeighborCount,2,""}},report,error,nullptr,dense) && error.find("neighbourhood safety")!=std::string::npos,"dense large-radius search rejected before candidate allocation");
 		check(engine.cacheBytes()==bytes && !engine.hasCached({alis::FeatureId::NeighborCount,2,""}),"dense failure preserves previous cache and publishes no partial output");
+		alis::FeatureEngine counts(&cloud);alis::ComputeOptions analytic;analytic.automaticNeighbourhoodBudget=true;analytic.multiThread=false;analytic.additionalMemoryBudget=64*1024*1024;
+		check(counts.compute({{alis::FeatureId::NeighborCount,2,""}},report,error,nullptr,analytic),"Exact whole-support dense counts succeed without search");
+		check(!report.octreeBuilt&&report.computedFields==1,"Analytic count shortcut allocates no new octree");
+		for(auto v:*counts.cachedValues({alis::FeatureId::NeighborCount,2,""}))check(v==cloud.size()-1,"Whole-support counts exclude the query itself exactly");
+		std::vector<unsigned char> analyticMask(cloud.size(),0);analyticMask[123]=1;analytic.queryMask=&analyticMask;
+		check(counts.compute({{alis::FeatureId::NeighborCount,2,""}},report,error,nullptr,analytic)&&report.queryPointCount==1,"Dense count shortcut respects core-only queries");
+		const auto* partialCounts=counts.cachedValues({alis::FeatureId::NeighborCount,2,""});for(unsigned i=0;i<cloud.size();++i)check(i==123?(*partialCounts)[i]==cloud.size()-1:std::isnan((*partialCounts)[i]),"Skipped dense queries stay NaN, full support retained");
+		analytic.queryMask=nullptr;check(counts.compute({{alis::FeatureId::NeighborCount,2,""}},report,error,nullptr,analytic)&&report.computedFields==1&&report.reusedFields==0,"Partial count cache never masquerades as full coverage");
 		Cancel cancel;
 		check(!engine.compute({{alis::FeatureId::NeighborCount,.02,""}},report,error,&cancel),"cancellation honored before first search");
 		check(engine.cacheBytes()==bytes,"cancel preserves previous completed cache");
@@ -49,9 +66,27 @@ int main(int argc,char** argv) {
 		bool equivalent=actual && actual->size()==expected.size();
 		if(equivalent)for(std::size_t i=0;i<expected.size();++i){
 			const double a=(*actual)[i],b=expected[i];
-			if(!(std::isnan(a)&&std::isnan(b)) && (!std::isfinite(a)||!std::isfinite(b)||std::abs(a-b)>2e-5*std::max(1.,std::abs(b))))equivalent=false;
+			if(!(std::isnan(a)&&std::isnan(b)) && (!std::isfinite(a)||!std::isfinite(b)||std::abs(a-b)>2e-5*std::max(1.,std::abs(b)))){equivalent=false;std::cerr<<"Planarity mismatch row "<<i<<": "<<a<<" vs "<<b<<" neighbors "<<(*engine.cachedValues({alis::FeatureId::NeighborCount,.015,""}))[i]<<'\n';break;}
 		}
 		check(equivalent,"bounded parallel output agrees with serial within floating-point tolerance");
+		std::cout<<"Basic reference/partition checks passed\n";
+		// Every geometric and source-statistic feature: exact same support and
+		// radii, serial reference versus automatically RAM-bounded searches.
+		ccPointCloud varied("asymmetric multiscale reference");check(varied.reserve(720),"reserve asymmetric fixture");
+		for(int i=0;i<720;++i)varied.addPoint(CCVector3(float((i*37)%131)*.011f,float((i*53)%127)*.009f,float((i*19)%89)*.004f));
+		int scalarIndex=varied.addScalarField("Intensity");auto* sf=varied.getScalarField(scalarIndex);
+		for(unsigned i=0;i<varied.size();++i)sf->setValue(i,i%11?float((i*17)%103):std::numeric_limits<float>::quiet_NaN());
+		std::vector<alis::FeatureRequest> allRequests;
+		for(int f=0;f<=int(alis::FeatureId::SourcePercentile90);++f)for(double r:{.09,.23,.51})allRequests.push_back({alis::FeatureId(f),r,f>=int(alis::FeatureId::SourceValidCount)?"Intensity":""});
+		alis::FeatureEngine reference(&varied),partitioned(&varied);auto optimized=serial;optimized.multiThread=true;optimized.automaticNeighbourhoodBudget=true;optimized.additionalMemoryBudget=1073741824;
+		check(reference.compute(allRequests,report,error,nullptr,serial),"full-schema distance-sorted reference");
+		check(partitioned.compute(allRequests,report,error,nullptr,optimized),"full-schema radius-partition computation");
+		std::cout<<"Full-schema paths computed\n";
+		for(const auto& req:allRequests){const alis::FeatureKey key{req.feature,req.radius,req.sourceScalarField};const auto* a=reference.cachedValues(key);const auto* b=partitioned.cachedValues(key);check(a&&b&&a->size()==b->size(),"schema identity preserved");for(size_t i=0;i<a->size();++i){double av=(*a)[i],bv=(*b)[i];if(std::isnan(av)&&std::isnan(bv))continue;bool ok=std::isfinite(av)&&std::isfinite(bv)&&std::abs(av-bv)<=2e-5*std::max(1.,std::abs(av));if(!ok)throw std::runtime_error(std::string("Radius partition mismatch: ")+alis::featureName(req.feature)+" at "+std::to_string(req.radius)+" row "+std::to_string(i)+" "+std::to_string(av)+" vs "+std::to_string(bv));++checks;}}
+		QTemporaryDir sourceFolder;ccHObject container(QString("source.las (%1)").arg(sourceFolder.path()));auto* pathCloud=new ccPointCloud("source.las");container.addChild(pathCloud);
+		check(alis::cloudSourceDirectory(*pathCloud)==sourceFolder.path(),"source folder recovered from CloudCompare container");
+		check(alis::defaultCloudJobDirectory(*pathCloud,"fixture").startsWith(sourceFolder.path()+"/"),"job defaults beside source cloud");
+		ccPointCloud unknown("unknown cloud");check(alis::defaultCloudJobDirectory(unknown,"fixture").isEmpty(),"unknown source never defaults to Desktop");
 		std::vector<unsigned char> mask(cloud.size(),0);for(unsigned i=0;i<cloud.size();++i)mask[i]=(i%3)==0;
 		alis::ComputeOptions coreOnly=serial;coreOnly.queryMask=&mask;
 		check(engine.compute(requests,report,error,nullptr,coreOnly),"core queries use complete support cloud");

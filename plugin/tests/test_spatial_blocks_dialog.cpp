@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "SpatialBlocksDialog.h"
+#include "AtomicProjectCommit.h"
 #include "ProgressiveFeatureStore.h"
 #include "DiskFeatureSnapshot.h"
 #include "AdaptiveFeatureBlocks.h"
 #include "BlockPerformance.h"
+#include "FeatureMemoryPlan.h"
 #include "PlatformPaths.h"
 #include <ccPointCloud.h>
 #include <QApplication>
 #include <QDialog>
 #include <QDoubleSpinBox>
 #include <QComboBox>
+#include <QCheckBox>
 #include <QLineEdit>
 #include <QLabel>
 #include <QMouseEvent>
@@ -41,6 +44,7 @@ int adaptiveBlockRegression(){
     auto token=alis::validateFeatureCheckpoint(split,metadata,cloud.size(),cloud.size());check(!token.isEmpty(),"merged checkpoint verifies");
     int ticks=0;runner.tick=[&](){if(++ticks>2)throw std::runtime_error("Stopped by adaptive test");};bool rejected=false;try{runner.run(spool.fileName(),core,cloud.size(),split);}catch(const std::exception&){rejected=true;}check(rejected&&alis::validateFeatureCheckpoint(split,metadata,cloud.size(),cloud.size())==token,"cancel preserves previous atomic output");runner.tick={};runner.progress={};
     bool first=true;runner.maxContextPoints=0;runner.compute=[&](const QString& d,quint64 n,const std::array<double,3>& o,quint64 ram,std::function<void(int)> update){if(first){first=false;throw std::runtime_error("test worker memory pressure");}native(d,n,o,ram,update);};runner.run(spool.fileName(),core,cloud.size(),folder.filePath("retry.alsf"));check(runner.result.leaves>1,"worker memory pressure triggers bounded subdivision");runner.compute=native;
+    first=true;runner.compute=[&](const QString& d,quint64 n,const std::array<double,3>& o,quint64 ram,std::function<void(int)> update){if(first){first=false;throw std::runtime_error("Feature neighbourhood safety limit exceeded before search allocation");}native(d,n,o,ram,update);};runner.run(spool.fileName(),core,cloud.size(),folder.filePath("search_retry.alsf"));check(runner.result.leaves>1&&runner.result.corePoints==cloud.size(),"neighbourhood safety failure triggers subdivision without point loss");runner.compute=native;
     runner.maxContextPoints=800;runner.halo=10;rejected=false;try{runner.run(spool.fileName(),core,cloud.size(),folder.filePath("impossible.alsf"));}catch(const std::exception& e){rejected=QString::fromUtf8(e.what()).contains("halo");}check(rejected,"pathological fixed halo terminates with explicit memory diagnostic");
     // Stream commit and recover an older BIN's external ledger: no N x K SFs.
     QJsonObject config{{"features",metadata.value("features")}};alis::ProgressiveFeatureStore store(&cloud,"adaptive-test-identity",keys,config,true);store.setOutputFolder(folder.path());store.commitFile("B0001",split,cloud.size(),keys);check(cloud.getNumberOfScalarFields()==0,"adaptive disk commit has zero full-cloud SF allocation");
@@ -50,7 +54,20 @@ int adaptiveBlockRegression(){
     for(quint64 available:{quint64(512)*1024*1024,quint64(4)*1073741824,quint64(16)*1073741824,quint64(128)*1073741824}){auto budget=alis::automaticWorkerBudget(available);check(budget<available&&budget<=quint64(24)*1073741824&&budget<=available/2,"auto RAM reserves system/other-app headroom");auto manual=alis::boundedManualWorkerBudget(available,quint64(64)*1073741824);check(manual<available&&manual<=available*3/4,"manual RAM still reserves headroom");}
     for(int logical:{0,1,2,4,8,16,32,64,128}){auto threads=alis::recommendedFeatureThreads(logical);check(threads>=1&&threads<=24&&threads<=alis::maximumFeatureThreads(logical),"hardware-aware CPU default bounded");check(alis::maximumFeatureThreads(logical)<=32,"CPU maximum bounded");}
     check(alis::recommendedFeatureThreads(32)==24,"32-thread workstation defaults to 24 feature threads");check(alis::automaticWorkerBudget(quint64(64)*1073741824)==quint64(24)*1073741824,"large workstation may use 24 GiB worker ceiling");
-    {alis::AdaptiveFeatureBlocks model;model.keys=QStringList{"fixture"};model.bytesPerPoint=1616;model.workerThreads=24;for(quint64 ram:{quint64(512)*1024*1024,quint64(1)*1073741824,quint64(10)*1073741824}){auto n=model.capacity(ram);const long double estimate=268435456.L+static_cast<long double>(n)*1616+24.L*std::min<quint64>(n,200000)*96;check(estimate<=ram,"adaptive capacity accounts separately for bounded per-thread scratch");}check(model.capacity(quint64(10)*1073741824)>4607419,"10 GiB safely supports representative context without artificial per-point scratch multiplication");}
+    {alis::AdaptiveFeatureBlocks model;model.keys=QStringList{"fixture"};model.bytesPerPoint=1616;model.workerThreads=24;for(quint64 ram:{quint64(512)*1024*1024,quint64(1)*1073741824,quint64(10)*1073741824}){auto n=model.capacity(ram);const auto candidates=alis::featureCandidateBudget(ram,24);const long double estimate=268435456.L+static_cast<long double>(n)*1616+24.L*std::min<quint64>(n,candidates)*96;check(estimate<=ram,"adaptive capacity accounts separately for bounded per-thread scratch");check(candidates*24.L*96<=ram/4,"candidate scratch uses at most quarter worker budget");}check(model.capacity(quint64(10)*1073741824)>4607419,"10 GiB safely supports representative context without artificial per-point scratch multiplication");}
+    {
+        const quint64 gib=1073741824;
+        check(alis::featureResidentBytes(100000000,24)==9600000000ull,"resident SF bytes exact, no block-size illusion");
+        check(alis::featureRemainingRam(8*gib,7*gib,2*gib)==0,"clone plus fields cannot underflow RAM");
+        check(alis::featureResidentBytes(~quint64(0),2)==~quint64(0),"resident estimate saturates on overflow");
+        for(quint64 free:{4*gib,8*gib,16*gib,128*gib})for(quint64 fields:{quint64(0),free/4,free/2,free*3/4}){
+            auto b=alis::featureWorkerBudget(free,fields,0,true,0);
+            check(b+fields<=free,"worker plus full-cloud destination fits available RAM");
+            check(b<=alis::automaticWorkerBudget(free),"destination never increases worker budget");
+        }
+        check(alis::featureWorkerBudget(8*gib,4*gib,0,true,0)==0,"4 GiB system reserve is retained even after native output allocation");
+        check(alis::featureWorkerBudget(12*gib,4*gib,0,true,0)==4*gib,"worker adapts to actual free RAM after native fields and system reserve");
+    }
     check(alis::suggestedGridSide(1e8,1e6,4,4000,quint64(4)*1073741824)<=100,"auto grid bounded");
     alis::BlockTimeEstimator time;time.add(353,10000,5.7);check(!time.ready(),"tiny boundary pilot cannot bias ETA");time.add(1e6,10000,120);check(time.ready()&&std::abs(time.remaining(alis::blockWorkUnits(2e6,20000))-240)<1e-6,"density-scaled measured remaining time");check(time.lowFactor()<1&&time.highFactor()>1,"ETA displays uncertainty");
     std::cout<<checks<<" adaptive subdivision / native equivalence / bounded merge / recovery / ETA checks passed\n";return checks;
@@ -73,8 +90,32 @@ int spatialDialogRegression(){
     auto fixture=[](){auto c=std::make_unique<ccPointCloud>("Progressive test");c->reserve(1681);for(int y=0;y<=40;++y)for(int x=0;x<=40;++x)c->addPoint(CCVector3(x*.1f,y*.1f,0));c->setGlobalShift(CCVector3d(-440000,-4135000,0));int k=c->addScalarField("Classification");c->getScalarField(k)->fill(2);c->getScalarField(k)->computeMinAndMax();return c;};
     const QStringList keys{"neighbor_count@0.37","planarity@0.37"};const QVector<double> radii{.37};
     QTemporaryDir folder;check(folder.isValid(),"test output folder");auto source=fixture();QString failure;int publications=0;std::unique_ptr<ccPointCloud> copied,training;
+    {
+        // The handoff's synchronous serialization must preserve the project
+        // hierarchy, all points and existing scalar values, without GUI reentry.
+        ccHObject project("handoff project");project.addChild(fixture().release());
+        QFile staged(folder.filePath("synchronous_project.bin"));
+        check(staged.open(QIODevice::WriteOnly),"synchronous project staging opens");
+        check(BinFilter::SaveFileV2(staged,&project)==CC_FERR_NO_ERROR,"synchronous project serialization");staged.close();
+        const auto target=folder.filePath("committed_project.bin");
+        const auto stagedSize=QFileInfo(staged.fileName()).size();int copyTicks=0;
+        alis::commitProjectStaging(staged.fileName(),target,[&](){++copyTicks;});
+        check(QFileInfo(target).size()==stagedSize&&!QFileInfo::exists(staged.fileName())&&copyTicks==0,"new project commits by rename without duplicate I/O");
+        check(QFile::copy(target,staged.fileName()),"replacement staging created");
+        alis::commitProjectStaging(staged.fileName(),target,[&](){++copyTicks;});
+        check(copyTicks>0&&QFileInfo(target).size()==stagedSize,"existing project uses safe QSaveFile replacement");
+        QFile broken(folder.filePath("incomplete.bin"));check(broken.open(QIODevice::WriteOnly),"incomplete staging opens");broken.write("bad",3);broken.close();
+        bool rejected=false;try{alis::commitProjectStaging(broken.fileName(),target);}catch(const std::exception&){rejected=true;}
+        check(rejected&&QFileInfo(target).size()==stagedSize,"incomplete staging cannot replace valid project");
+        ccHObject reopened;BinFilter bin;FileIOFilter::LoadParameters lp;lp.alwaysDisplayLoadDialog=false;
+        check(bin.loadFile(staged.fileName(),reopened,lp)==CC_FERR_NO_ERROR,"synchronous project reopens");
+        ccHObject::Container clouds;reopened.filterChildren(clouds,true,CC_TYPES::POINT_CLOUD);
+        check(clouds.size()==1,"synchronous project retains complete cloud hierarchy");
+        auto* recovered=static_cast<ccPointCloud*>(clouds.front());
+        check(recovered->size()==source->size()&&recovered->getScalarField(0)->getValue(0)==2,"synchronous project retains count and original scalars");
+    }
     auto open=[&](ccPointCloud* data,const std::function<void(QDialog*,std::function<QPushButton*(QString)>)>& body){
-        QTimer driver;driver.setInterval(30);QObject::connect(&driver,&QTimer::timeout,[&](){auto* d=qobject_cast<QDialog*>(QApplication::activeModalWidget());if(!d||d->objectName()!="ALiS.SpatialBlocks")return;driver.stop();
+        QTimer driver;driver.setInterval(30);QObject::connect(&driver,&QTimer::timeout,[&](){auto* d=qobject_cast<QDialog*>(QApplication::activeModalWidget());if(!d||d->objectName()!="ALiS.SpatialBlocks"||d->property("ALiS.gridPreparing").toBool())return;driver.stop();
             auto button=[&](QString name){for(auto* b:d->findChildren<QPushButton*>())if(b->text()==name)return b;throw std::runtime_error(QString("Missing button %1").arg(name).toStdString());};
             try{body(d,button);}catch(const std::exception& e){failure=e.what();d->reject();}});driver.start();
         std::cerr<<"[spatial-tests] opening progressive dialog"<<std::endl;
@@ -83,12 +124,20 @@ int spatialDialogRegression(){
     auto selectOne=[&](QDialog* d,const std::function<QPushButton*(QString)>& b){auto spins=d->findChildren<QDoubleSpinBox*>();check(spins.size()==2,"grid and worker controls");spins[0]->setValue(2);b("Rebuild grid")->click();b("Deselect all")->click();check(!b("Compute SFs on selected blocks")->isEnabled(),"empty selection guarded");auto* map=d->findChild<QWidget*>("ALiS.SpatialBlocks.Map");check(map!=nullptr,"native map");const double aw=map->width()-80,ah=map->height()-55,a=std::min(aw,ah);QPointF p(65+(aw-a)/2+a*.25,12+(ah-a)/2+a*.25);QMouseEvent click(QEvent::MouseButtonPress,p,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);QApplication::sendEvent(map,&click);check(b("Compute SFs on selected blocks")->isEnabled(),"map click selects core");};
     const QString partial=folder.filePath("partial.bin");
     open(source.get(),[&](QDialog* d,std::function<QPushButton*(QString)> b){
-        auto* profiles=d->findChild<QComboBox*>("ALiS.SpatialBlocks.SpeedProfile");check(profiles&&profiles->count()==3,"three explicit speed profiles");
+        auto* storage=d->findChild<QComboBox*>("ALiS.SpatialBlocks.Destination");
+        check(storage&&storage->currentIndex()==2&&!storage->isVisible(),"New jobs use one automatic persistent-attribute policy, not a user RAM/disk choice");
+        check(d->findChild<QPushButton*>("ALiS.SpatialBlocks.Attributes")!=nullptr,"Persistent attribute catalog available");
+        storage->setCurrentIndex(0); // Explicit regression of the legacy native-SF destination.
+        d->findChild<QLineEdit*>("ALiS.SpatialBlocks.Output")->setText(folder.filePath("current"));
+        auto* profiles=d->findChild<QComboBox*>("ALiS.SpatialBlocks.SpeedProfile");check(profiles&&profiles->count()==4,"four explicit speed profiles, including essential low-RAM geometry");
         profiles->setCurrentIndex(2);check(d->findChild<QPushButton*>("ALiS.SpatialBlocks.QuickEstimate")!=nullptr,"quick preflight available");
         b("Refresh quick time estimate")->click();check(d->findChild<QLabel*>("ALiS.SpatialBlocks.TimeEstimate")->text().contains(" h "),"preflight displays hh/mm before production");
         check(source->getNumberOfScalarFields()==1&&alis::ProgressiveFeatureStore::state(*source).isEmpty(),"calibration creates no production SF/state");profiles->setCurrentIndex(0);
         d->findChild<QLineEdit*>("ALiS.SpatialBlocks.Output")->setText(folder.filePath("current"));selectOne(d,b);bool tick=false;QTimer::singleShot(0,[&](){tick=true;});b("Benchmark 1 selected block")->click();
         check(tick,"GUI heartbeat during isolated worker");check(publications==0,"current-cloud mode never publishes another geometry");check(source->size()==1681&&source->getNumberOfScalarFields()==3,"same full-size source gains exactly two SFs");
+        QFile telemetry(folder.filePath("current/performance.jsonl"));check(telemetry.open(QIODevice::ReadOnly),"Persistent phase timing log available");bool workerTiming=false,parentTiming=false;
+        for(const auto& line:telemetry.readAll().split('\n')){if(line.trimmed().isEmpty())continue;const auto event=QJsonDocument::fromJson(line).object();check(event.value("schema").toString()=="alis-feature-performance-1","Structured timing schema");if(event.value("event").toString()=="worker")workerTiming=event.value("native_timing").toObject().contains("compute_seconds");if(event.value("event").toString()=="parent")parentTiming=event.contains("collect_seconds")&&event.contains("checkpoint_commit_seconds")&&event.contains("halo_amplification");}
+        check(workerTiming&&parentTiming,"Worker and parent phase durations survive dialog close");
         auto state=alis::ProgressiveFeatureStore::state(*source);check(state.value("blocks").toObject().size()==1,"one completed core");const auto fields=state.value("fields").toObject();check(fields.size()==2,"owned feature schema");const int sf=source->getScalarFieldIndexByName(fields.value(keys[0]).toString().toUtf8().constData());unsigned nan=0;for(unsigned i=0;i<source->size();++i){check(source->getScalarField(0)->getValue(i)==2,"classes untouched");nan+=std::isnan(source->getScalarField(sf)->getValue(i));}check(nan>0&&nan<source->size(),"unprocessed source rows remain NaN");
         check(QDir(folder.filePath("current")).entryList({"*.bin"},QDir::Files).isEmpty(),"no per-block BIN geometry");check(QDir(folder.filePath("current")).entryList({"*.alsf"},QDir::Files).size()==1,"one compact checkpoint");
         BinFilter bin;FileIOFilter::SaveParameters sp;sp.alwaysDisplaySaveDialog=false;check(bin.saveToFile(source.get(),partial,sp)==CC_FERR_NO_ERROR,"save partial cloud and metadata as BIN");
@@ -123,5 +172,10 @@ int spatialDialogRegression(){
         check(b("Compute SFs on selected blocks")->isEnabled(),"different schema does not reuse completed old cores");b("Benchmark 1 selected block")->click();const auto state=alis::ProgressiveFeatureStore::state(*diskReopened,true);check(state.value("config").toObject().value("features").toArray().size()==8,"fast schema records eight exact descriptors at single fixture radius");check(!profile->isEnabled(),"schema locked once job created");check(diskReopened->getNumberOfScalarFields()==1,"fast disk job still adds no full-cloud SFs");
         check(oldLedger.open(QIODevice::ReadOnly)&&oldLedger.readAll()==oldBytes,"old full-profile ledger is unchanged");oldLedger.close();b("Close")->click();
     });
+    {
+        const QStringList exactKeys{"planarity@0.73","normal_z_absolute@1.17"};bool exactUi=false;const unsigned before=source->getNumberOfScalarFields();
+        QTimer driver;driver.setInterval(30);QObject::connect(&driver,&QTimer::timeout,[&](){auto* d=qobject_cast<QDialog*>(QApplication::activeModalWidget());if(!d||d->property("ALiS.gridPreparing").toBool())return;driver.stop();try{check(d->objectName()=="ALiS.SpatialBlocks","Exact missing request never substitutes a saved different schema");auto* profile=d->findChild<QComboBox*>("ALiS.SpatialBlocks.SpeedProfile");auto* estimate=d->findChild<QCheckBox*>("ALiS.SpatialBlocks.AutoEstimate");check(profile&&!profile->isEnabled()&&estimate&&!estimate->isChecked(),"Exact missing schema locked; no automatic calibration");d->findChild<QLineEdit*>("ALiS.SpatialBlocks.Output")->setText(folder.filePath("exact_missing"));for(auto* b:d->findChildren<QPushButton*>())if(b->text()=="Benchmark 1 selected block")b->click();const auto config=alis::ProgressiveFeatureStore::state(*source).value("config").toObject();QStringList actual;for(const auto& key:config.value("features").toArray())actual<<key.toString();check(actual==exactKeys&&source->getNumberOfScalarFields()==before+2,"Sparse feature/radius schema computes two missing fields, not four Cartesian-product fields");exactUi=true;d->reject();}catch(const std::exception& e){failure=e.what();d->reject();}});driver.start();
+        alis::showSpatialBlocks(source.get(),exactKeys,{.73,1.17},nullptr,{}, {},true);check(exactUi&&failure.isEmpty(),qPrintable(failure));
+    }
     std::cout<<checks<<" progressive SF / BIN resume / pause-stop / single-copy / disk-only checks passed\n";return 0;
 }

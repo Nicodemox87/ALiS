@@ -43,6 +43,34 @@ def _fit_sample(features: np.ndarray, maximum: int, seed: int) -> np.ndarray:
     return np.asarray(features[rng.choice(n, size=maximum, replace=False)])
 
 
+def _birch_assignment(estimator, transformed: np.ndarray, clusters: int):
+    """Reuse exact CF distances for labels and final-group separation.
+
+    BIRCH predict chooses the nearest CF centre and maps its final group. A
+    second full distance pass used to repeat this work for confidence. Near
+    floating-point ties retain sklearn's original predict tie behaviour.
+    """
+    distances = np.asarray(estimator.transform(transformed), dtype=np.float64)
+    rows = np.arange(len(transformed))
+    nearest_cf = np.argmin(distances, axis=1)
+    first = distances[rows, nearest_cf].copy()
+    distances[rows, nearest_cf] = np.inf
+    second = np.min(distances, axis=1)
+    distances[rows, nearest_cf] = first
+    labels = np.asarray(estimator.subcluster_labels_[nearest_cf], dtype=np.int32)
+    tied = second - first <= 1e-8 * (1.0 + first)
+    if np.any(tied):
+        labels[tied] = estimator.predict(transformed[tied]).astype(np.int32)
+    final_distances = np.column_stack([
+        np.min(distances[:, estimator.subcluster_labels_ == label], axis=1)
+        if np.any(estimator.subcluster_labels_ == label) else np.full(len(labels), np.inf)
+        for label in range(clusters)
+    ])
+    nearest = np.sort(final_distances, axis=1)[:, :2]
+    scores = np.clip(1.0 - nearest[:, 0] / np.maximum(nearest[:, 1], 1e-12), 0.0, 1.0).astype(np.float32)
+    return labels, scores
+
+
 def cluster(
     dataset: Dataset,
     output: Path,
@@ -125,7 +153,8 @@ def cluster(
                 events.emit("progress", "fit", .20, "Retrying Gaussian Mixture with stronger covariance regularization")
     else:
         estimator.fit(sample_scaled)
-    assignment = ClusterAssignment(estimator, algorithm, device, dataset.point_count)
+    eligible_population = dataset.point_count - int(np.count_nonzero(ground)) if reuse_ground else dataset.point_count
+    assignment = ClusterAssignment(estimator, algorithm, device, eligible_population)
     device_report = {"requested": device, "fit_device": "cpu", "assignment_device": "cpu",
                      "reason": "This algorithm has no validated CUDA backend"}
 
@@ -138,33 +167,28 @@ def cluster(
         raw = np.asarray(dataset.features[start:stop], dtype=np.float64)[:, active]
         raw = np.where(np.isfinite(raw), raw, np.nan)
         valid_rows = np.any(np.isfinite(raw), axis=1)
-        transformed = scaler.transform(imputer.transform(raw))
-        if algorithm == "minibatch_kmeans":
-            if not assignment.ready:
-                events.emit("progress", "device", 0.30, "Checking CPU/CUDA assignment cost and numerical equivalence…")
-            previous_reason = assignment.report["reason"]
-            labels, scores = assignment.predict(transformed)
-            device_report = assignment.report
-            if start == 0 or previous_reason != device_report["reason"]:
-                events.emit("progress", "device", 0.30 + 0.65 * start / dataset.point_count,
-                            f"Assignment: {device_report['assignment_device'].upper()} — {device_report['reason']}", device_report)
-        elif algorithm == "gaussian_mixture":
-            probabilities = estimator.predict_proba(transformed)
-            labels = np.argmax(probabilities, axis=1).astype(np.int32)
-            scores = probabilities[np.arange(len(labels)), labels].astype(np.float32)
-        else:
-            labels = estimator.predict(transformed).astype(np.int32)
-            if hasattr(estimator, "transform"):
-                distances = np.asarray(estimator.transform(transformed))
-                if algorithm == "birch":
-                    # BIRCH distances refer to subclusters, not final cluster IDs.
-                    distances = np.column_stack([np.min(distances[:, estimator.subcluster_labels_ == label], axis=1)
-                        if np.any(estimator.subcluster_labels_ == label) else np.full(len(labels), np.inf)
-                        for label in range(clusters)])
-                nearest = np.sort(distances, axis=1)[:, :2]
-                scores = np.clip(1.0 - nearest[:, 0] / np.maximum(nearest[:, 1], 1e-12), 0.0, 1.0).astype(np.float32)
+        infer = valid_rows & ~ground[start:stop] if reuse_ground else valid_rows
+        labels = np.full(stop - start, -1, dtype=np.int32)
+        scores = np.zeros(stop - start, dtype=np.float32)
+        if np.any(infer):
+            transformed = scaler.transform(imputer.transform(raw[infer]))
+            if algorithm == "minibatch_kmeans":
+                if not assignment.ready:
+                    events.emit("progress", "device", 0.30, "Checking CPU/CUDA assignment cost and numerical equivalence…")
+                previous_reason = assignment.report["reason"]
+                local_labels, local_scores = assignment.predict(transformed)
+                device_report = assignment.report
+                if start == 0 or previous_reason != device_report["reason"]:
+                    events.emit("progress", "device", 0.30 + 0.65 * start / dataset.point_count,
+                                f"Assignment: {device_report['assignment_device'].upper()} — {device_report['reason']}", device_report)
+            elif algorithm == "gaussian_mixture":
+                probabilities = estimator.predict_proba(transformed)
+                local_labels = np.argmax(probabilities, axis=1).astype(np.int32)
+                local_scores = probabilities[np.arange(len(local_labels)), local_labels].astype(np.float32)
             else:
-                scores = np.ones(len(labels), dtype=np.float32)
+                local_labels, local_scores = _birch_assignment(estimator, transformed, clusters)
+            labels[infer] = local_labels
+            scores[infer] = local_scores
         labels[~valid_rows] = -1
         scores[~valid_rows] = 0
         invalid_count += int(np.count_nonzero(~valid_rows))
@@ -193,6 +217,8 @@ def cluster(
         "execution": device_report,
         "cluster_count": clusters,
         "ground_reused": reuse_ground,
+        "ground_prediction_skipped": reuse_ground,
+        "birch_distance_passes": 1 if algorithm == "birch" else None,
         "ground_revision": getattr(dataset, 'metadata', {}).get('ground_revision'),
         "cluster_mapping": "0 = existing applied Ground; 1..K = non-Ground exploratory groups, NOT ASPRS" if reuse_ground else "0..K-1 exploratory groups, NOT ASPRS",
         "cluster_histogram": [int(value) for value in histogram],
