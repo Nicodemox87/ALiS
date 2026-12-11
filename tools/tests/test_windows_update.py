@@ -66,7 +66,7 @@ class UpdaterTests(unittest.TestCase):
         self.assertEqual(digest(backup/'plugins/ALIS_PLUGIN.dll'),self.before['plugins/ALIS_PLUGIN.dll'])
         self.assertEqual((backup/'ALiS_prepare_block.exe').read_bytes(),b'previous worker - retain in backup')
         receipt=json.loads((self.target/'doc/ALiS/INSTALL_RECEIPT.json').read_text())
-        self.assertEqual(receipt['version'],'0.1.0-alpha.5.21');self.assertEqual(receipt['packaging_revision'],'update-r2')
+        self.assertEqual(receipt['version'],os.environ.get('ALIS_EXPECT_VERSION','0.1.0-alpha.5.21'));self.assertEqual(receipt['packaging_revision'],'update-r3')
         self.assert_preserved()
 
     def test_reinstall_is_safe(self):
@@ -92,7 +92,7 @@ class UpdaterTests(unittest.TestCase):
         self.assertNotEqual(result.returncode,0);self.assertTrue(log.exists());self.assertFalse(report['success']);self.assertFalse(missing.exists())
 
     def test_reject_downgrade(self):
-        folder=self.target/'doc/ALiS';folder.mkdir(parents=True);(folder/'INSTALL_RECEIPT.json').write_text(json.dumps({'version':'0.1.0-alpha.5.22'}))
+        folder=self.target/'doc/ALiS';folder.mkdir(parents=True);(folder/'INSTALL_RECEIPT.json').write_text(json.dumps({'version':'0.1.0-alpha.99.0'}))
         before=self.snapshot();result,report,_=self.run_installer();self.assertNotEqual(result.returncode,0);self.assertIn('Downgrade',report['error']);self.assertEqual(self.snapshot(),before)
 
     def test_locked_old_dll_rolls_back_prior_changes(self):
@@ -111,6 +111,22 @@ class UpdaterTests(unittest.TestCase):
         log=self.root/'self-test.log'
         result=subprocess.run([str(self.exe),'--self-test','--log',str(log)],timeout=90)
         self.assertEqual(result.returncode,0);self.assertIn('SELFTEST PASS',log.read_text());self.assertEqual(self.snapshot(),self.before)
+
+    def test_known_official_host_without_changelog(self):
+        (self.target/'CHANGELOG.md').unlink()
+        result,report,log=self.run_installer();self.assertEqual(result.returncode,0,log.read_text());self.assertTrue(report['success']);self.assertFalse((self.target/'CHANGELOG.md').exists())
+
+    def test_markdown_release_heading_after_long_preamble(self):
+        (self.target/'CHANGELOG.md').write_text('\n'.join(['CloudCompare documentation']*30)+'\n## v2.13.2 (Kharkiv)\n\nv2.12 older history\n')
+        result,report,log=self.run_installer();self.assertEqual(result.returncode,0,log.read_text());self.assertTrue(report['success'])
+
+    def test_newer_heading_not_overridden_by_old_history(self):
+        (self.target/'CHANGELOG.md').write_text('# v2.14 alpha\n\n## v2.13.2 (Kharkiv)\n')
+        before=self.snapshot();result,report,log=self.run_installer();self.assertNotEqual(result.returncode,0);self.assertEqual(self.snapshot(),before)
+
+    def test_unknown_binary_not_accepted_from_changelog_alone(self):
+        path=self.target/'CloudCompare.exe';path.write_bytes(path.read_bytes()+b'not-the-pinned-build')
+        before=self.snapshot();result,report,log=self.run_installer();self.assertNotEqual(result.returncode,0);self.assertIn('SHA256',report['error']);self.assertEqual(self.snapshot(),before)
 
     def test_tampered_payload_is_rejected(self):
         original=self.exe.read_bytes();with_payload=Path(os.environ['ALIS_UPDATE_PAYLOAD']).read_bytes()
