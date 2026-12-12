@@ -1,10 +1,10 @@
 # ALiS for macOS — complete Apple Silicon installer
 
-ALiS **0.1.0-alpha.5.21, Mac build 1** is available for Apple Silicon. See [Mac port validation](MAC_PORT_ALPHA521.md). The Mac installer includes CloudCompare 2.13.2, ALiS, Python 3.12 and all six CPU classifiers. It is a research preview, not a production-certified product.
+ALiS **0.1.0-alpha.5.27, Mac build 1** is an experimental Apple Silicon build. The package includes CloudCompare 2.13.2, ALiS, Python 3.12 and six CPU classifiers.
 
-**[Download Mac 5.21 (.pkg)](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-macOS-arm64-Setup.pkg)** · [Checksums](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-macOS-SHA256SUMS.txt) · [Release](https://github.com/Nicodemox87/ALiS/releases/tag/v0.1.0-alpha.5.21) · [Windows guide](INSTALLATION.md)
+**[Download Mac 5.27 (.pkg)](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.27/ALiS-0.1.0-alpha.5.27-macOS-arm64-Setup.pkg) · [Release and checksums](https://github.com/Nicodemox87/ALiS/releases/tag/v0.1.0-alpha.5.27)** · [Mac 5.27 validation](MAC_PORT_ALPHA527.md) · [Previous Mac 5.21 release](https://github.com/Nicodemox87/ALiS/releases/tag/v0.1.0-alpha.5.21) · [Windows guide](INSTALLATION.md)
 
-For this 5.21 build, use the generated `ALiS-0.1.0-alpha.5.21-macOS-arm64-Setup.pkg` and its matching `ALiS-macOS-arm64.json` attached to the same GitHub release. Do not use the older 5.9 checksum for it. The app always uses light appearance to keep text and icons readable.
+Verify the macOS package using the checksum or the manifest attached to its own release. The app uses light appearance.
 
 ## Requirements and contents
 
@@ -48,6 +48,8 @@ Other CloudCompare installations, third-party plugins outside ALiS, shared depen
 To uninstall, quit ALiS and move ALiS.app to the Trash. External data, settings and backups remain. To restore an earlier app, close ALiS and have an administrator copy the verified backup to Applications.
 
 ## Validation and limitations
+
+Alpha.5.27 passed native, packaged runtime and interactive checks on an Apple M4 Max. See [the Mac 5.27 validation report](MAC_PORT_ALPHA527.md) for the test scope and platform limits.
 
 The **earlier alpha.5.7** was tested on M4 Max, macOS 27.0.1: 7 native tests, 32 Python tests passed (one CUDA-only test skipped), and 16 updater tests, with all six classifiers completing synthetic training/prediction. These are historical results, not alpha.5.9 GUI acceptance. The **alpha.5.9** pipeline builds/tests native arm64 code and audits the actual extracted PKG and bundled worker before publication. Hands-on GUI acceptance on the user's Mac remains necessary. These checks do not certify scientific accuracy or full-survey performance. [Historical validation details](MAC_INSTALLER_TESTS.md).
 

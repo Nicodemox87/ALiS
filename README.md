@@ -18,8 +18,8 @@
 
 <p align="center">
   <a href="https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.27/ALiS-0.1.0-alpha.5.27-Windows-x64-Complete-Setup-r1.exe"><strong>Windows 5.27 — EXPERIMENTAL</strong></a> ·
+  <a href="https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.27/ALiS-0.1.0-alpha.5.27-macOS-arm64-Setup.pkg"><strong>macOS 5.27 — EXPERIMENTAL</strong></a> ·
   <a href="https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-Windows-x64-Update-Setup-r3.exe"><strong>Windows 5.21 — corrected updater</strong></a> ·
-  <a href="https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-macOS-arm64-Setup.pkg"><strong>Download macOS installer</strong></a> ·
   <a href="docs/USER_GUIDE_IT.md"><strong>Complete user guide / Guida completa</strong></a> ·
   <a href="#getting-started">Getting started</a> ·
   <a href="#capabilities">Capabilities</a> ·
@@ -40,23 +40,27 @@
 
 **Why this notice:** this is a voluntary development-provenance disclosure, not a statement that these laws require a blanket “AI-generated” label on all AI-assisted software. The [European Commission's Article 50 guidance](https://digital-strategy.ec.europa.eu/en/faqs/transparency-obligations-under-article-50-ai-act) distinguishes source code from synthetic content subject to marking. This notice does not certify legal conformity, change licences or replace expert validation of scientific results. [Full disclosure and legal context](docs/AI_DISCLOSURE.md).
 
-## New Windows preview — 11 December 2026
+## ALiS 5.27 experimental preview for Windows and macOS
 
-**[ALiS alpha.5.27 — EXPERIMENTAL](https://github.com/Nicodemox87/ALiS/releases/tag/v0.1.0-alpha.5.27)** · [Complete online installer](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.27/ALiS-0.1.0-alpha.5.27-Windows-x64-Complete-Setup-r1.exe) · [Offline updater for an existing configured host](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.27/ALiS-0.1.0-alpha.5.27-Windows-x64-Experimental-Setup-r3.exe).
+**[ALiS alpha.5.27 — EXPERIMENTAL](https://github.com/Nicodemox87/ALiS/releases/tag/v0.1.0-alpha.5.27)** · [Windows complete online installer](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.27/ALiS-0.1.0-alpha.5.27-Windows-x64-Complete-Setup-r1.exe) · [Windows offline updater for an existing configured host](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.27/ALiS-0.1.0-alpha.5.27-Windows-x64-Experimental-Setup-r3.exe).
 
-Adds bounded background processing, block/resource monitoring, recoverable disk attributes and paged inspection. This is an opt-in research preview, **not production certification**. Back up your BIN first; CloudCompare 2.13.2 x64 / Qt5.15.2 only. The complete wizard installs/checks missing prerequisites; the offline updater does not install host/Python/drivers. Both use the same verified 5.27 plugin. Review the release's tests, checksums and limits.
+**[macOS complete installer](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.27/ALiS-0.1.0-alpha.5.27-macOS-arm64-Setup.pkg)** · [Mac installation guide](docs/MAC_INSTALLER.md). Requires Apple Silicon and macOS 27+. It includes CloudCompare, Python and six CPU classifiers. The DB Tree visibility checkboxes work with mouse and keyboard.
+
+Adds bounded background processing, block/resource monitoring, recoverable disk attributes and paged inspection. This is an opt-in research preview, **not production certification**. Back up your BIN first. On Windows, both installers use the same 5.27 plugin for CloudCompare 2.13.2 x64 / Qt5.15.2. The Windows complete wizard installs missing prerequisites and the offline updater is for an already configured host. Review the release's tests, checksums and limits.
+
+The 5.27 release includes separate corresponding source archives for Windows and Mac. The Mac port is also available on the [macOS 5.27 branch](https://github.com/Nicodemox87/ALiS/tree/port/macos-alpha5.27). The default branch remains the 5.21 source baseline.
 
 Windows alpha.5.9–5.26 users with automatic update checks enabled can see the new version on the next successful daily startup check, or **Settings → Updates → Check GitHub now**. No silent download/install, telemetry or guaranteed notification to offline/opted-out users. [Update behaviour](docs/UPDATES.md).
 
-**Keeping the 5.21 plugin?** Its corrected **revision-3 Windows installer** is now available from the 5.21 release; it fixes false rejection of the verified official host when the changelog is missing or has a longer preamble. The 5.21 native plugin is unchanged. **macOS remains at 5.21** with its existing installer and sources; no 5.27 Mac build or Qt6 support is claimed.
+**Keeping the 5.21 plugin?** Its corrected **revision-3 Windows installer** is now available from the 5.21 release; it fixes false rejection of the verified official host when the changelog is missing or has a longer preamble. The 5.21 native plugin is unchanged. The [Mac 5.21 installer and sources](https://github.com/Nicodemox87/ALiS/releases/tag/v0.1.0-alpha.5.21) remain available.
 
 ## Why ALiS?
 
-> **Public baseline Windows and current macOS: 0.1.0-alpha.5.21 — CloudCompare 2.13.2 x64 / Qt5.** [Download and release notes](https://github.com/Nicodemox87/ALiS/releases/tag/v0.1.0-alpha.5.21) · **[Detailed user guide (Italian)](docs/USER_GUIDE_IT.md)** · [All changes and limits](docs/RELEASE_ALPHA521.md).
+> **Previous Windows and macOS baseline: 0.1.0-alpha.5.21 (CloudCompare 2.13.2 / Qt5).** [Download and release notes](https://github.com/Nicodemox87/ALiS/releases/tag/v0.1.0-alpha.5.21) · **[Detailed user guide (Italian)](docs/USER_GUIDE_IT.md)** · [All changes and limits](docs/RELEASE_ALPHA521.md).
 >
 > New: per-view 10–100% point display in Annotation Studio; persistent/recoverable block features; scalar-field management; class/value display filters and guarded processing scope; Ground-preserving requested classes with roof/wall/pole/wire proposals; Building cleaning; DFM with overlap-conflict map and local mean, IDW, TIN or Kriging void filling. Automatic semantic proposals remain experimental and require review.
 >
-> **macOS alpha.5.21 is available.** The complete Apple Silicon package includes CloudCompare, Python and all six CPU classifiers, with light appearance and the new 5.21 capabilities. The Windows 5.21 ZIP updates an existing compatible CloudCompare host; it is not the older complete online installer and does not install Python or GPU drivers. This repository documents the CloudCompare plugin, not the standalone prototype.
+> **The latest macOS preview is alpha.5.27.** It uses light appearance and includes the new background feature workflow. The Windows 5.21 ZIP updates an existing compatible CloudCompare host; it is not the older complete online installer and does not install Python or GPU drivers. This repository documents the CloudCompare plugin, not the standalone prototype.
 
 **New to ALiS? Choose your platform:** [Windows complete installation guide](docs/WINDOWS_COMPLETE_INSTALLER.md) · [macOS installation guide](docs/MAC_INSTALLER.md). Each platform has its own installer and requirements.
 
@@ -133,7 +137,7 @@ The PointNet-style classifier operates on local XYZ neighbourhoods. It is **not 
 
 ## Getting started
 
-### Windows alpha.5.21 — current plugin and full guide
+### Windows alpha.5.21 — previous baseline and full guide
 
 1. **[Download the Windows installer (.exe)](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-Windows-x64-Update-Setup-r3.exe)** and [verify its SHA256](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-Windows-Update-r3-SHA256SUMS.txt).
 2. Save your BIN and close CloudCompare. Double-click the EXE, check the detected **CloudCompare 2.13.2 stable x64 / Qt5** folder, choose **Verifica**, then **Installa / Aggiorna**. Approve Windows if required. It replaces the old ALiS components with verified backups and automatic rollback on error: **no uninstall needed**. It preserves survey files, models and the existing Python environment. This updater does not install CloudCompare or Python.
@@ -145,12 +149,13 @@ The guide explains all workspace sections, exact display percentage semantics, w
 
 | | Windows | macOS |
 | :--- | :--- | :--- |
-| **Current installer** | **[Windows installer / updater 5.21 (.exe)](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-Windows-x64-Update-Setup-r3.exe)** | **[Mac 5.21 (.pkg)](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-macOS-arm64-Setup.pkg)** |
-| **Host/runtime** | Existing CloudCompare **2.13.2 stable x64 / Qt5** required; Python runtime preserved, not installed | CloudCompare, Python and six CPU classifiers included |
+| **Experimental 5.27** | **[Windows complete setup (.exe)](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.27/ALiS-0.1.0-alpha.5.27-Windows-x64-Complete-Setup-r1.exe)** | **[Mac complete installer (.pkg)](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.27/ALiS-0.1.0-alpha.5.27-macOS-arm64-Setup.pkg)** |
+| **Previous baseline 5.21** | [Windows corrected updater (.exe)](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-Windows-x64-Update-Setup-r3.exe) | [Mac complete installer (.pkg)](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-macOS-arm64-Setup.pkg) |
+| **Host/runtime for 5.27** | Complete wizard configures CloudCompare 2.13.2 / Qt5 and the Python runtime | CloudCompare, Python and six CPU classifiers included |
 | **Computer** | Windows x64, .NET Framework 4.x | Apple Silicon, macOS 27+ |
-| **Instructions** | [Update guide, checks and limitations](packaging/windows-update/README.md) | [Mac guide](docs/MAC_INSTALLER.md) |
+| **Instructions** | [Windows complete installer guide](docs/WINDOWS_COMPLETE_INSTALLER.md) | [Mac guide](docs/MAC_INSTALLER.md) |
 
-Both are unsigned research previews. Do not disable operating-system protections. The Windows EXE is a plugin installer/updater, not the old complete online bootstrapper. **Older Windows installers are retained only in [historical releases](https://github.com/Nicodemox87/ALiS/releases); do not use them to obtain the current plugin.**
+Use the [5.27 release notes and checksums](https://github.com/Nicodemox87/ALiS/releases/tag/v0.1.0-alpha.5.27) for either experimental installer. The Windows EXE is unsigned. The Mac app is signed ad hoc and the installer is not notarized.
 
 ### New: prepare a cloud for an existing model
 
@@ -170,7 +175,7 @@ Native terrain/features/annotation do not need Python. ML/DL and block orchestra
 
 ### macOS: download and install
 
-**[Download macOS installer (.pkg)](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-macOS-arm64-Setup.pkg)** · [Mac source ZIP](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-macOS-Source.zip) · [Mac SHA-256 checksums](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-macOS-SHA256SUMS.txt) · [Mac validation](docs/MAC_PORT_ALPHA521.md)
+**[Download macOS 5.27 (.pkg)](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.27/ALiS-0.1.0-alpha.5.27-macOS-arm64-Setup.pkg)** · [Mac source ZIP](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.27/ALiS-0.1.0-alpha.5.27-macOS-Source.zip) · [Mac SHA-256 checksums](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.27/ALiS-macOS-SHA256SUMS.txt) · [Mac validation](docs/MAC_PORT_ALPHA527.md)
 
 1. Check **Apple Silicon** and **macOS 27 or later** in About This Mac. Intel Macs and macOS 15/26 are not supported by this package.
 2. Download the `.pkg`, save your work and quit ALiS, then open the installer. Authorize installation when macOS asks.
@@ -182,13 +187,12 @@ Native terrain/features/annotation do not need Python. ML/DL and block orchestra
 
 **Data preservation:** the installer manages `/Applications/ALiS.app` and backs up the previous bundle under `/Library/Application Support/ALiS/Backups`. It preserves external data, models, reports, preferences, other CloudCompare installations and shared dependencies. Keep personal files outside the app bundle; plugins added inside an old bundle are retained in its backup and need a compatibility check before reuse. To uninstall, quit ALiS and move ALiS.app to the Trash; your external data and backups remain.
 
-**Validation scope:** Mac alpha.5.21 passed 11 native suites, 16 updater tests and 46 Python tests (one CUDA-only test skipped), with installer extraction/relocation checks. GUI import/display was checked on a declared 12,028-point crop; GPS round trips preserve labels and both extra fields. These are functional checks, not scientific accuracy or full-survey benchmarks. [Mac validation](docs/MAC_PORT_ALPHA521.md) · [Full Mac guide](docs/MAC_INSTALLER.md)
-
+**Validation scope:** Mac alpha.5.27 passed 14 native suites, 16 updater tests, 85 worker tests and six LAS/LAZ round trips on an M4 Max. One CUDA test was skipped. Interactive checks covered the DB Tree on two synthetic clouds, BIN reopen and the background feature workflow. See [the Mac validation report](docs/MAC_PORT_ALPHA527.md).
 Source code lives in [plugin](plugin); presets in [profiles](profiles). See [third-party notices](THIRD_PARTY_NOTICES.md), [contributing](CONTRIBUTING.md) and [security guidance](SECURITY.md). Existing Windows release assets are retained unchanged. Mac installers and their corresponding source/checksum assets are additional downloads; future binary revisions receive a new version or Mac build number.
 
 ## Roadmap
 
-**Completed — macOS alpha.5.21.** Native Apple Silicon build, regression tests and a complete installer with GitHub update checks are available alongside the Windows download.
+**Completed — macOS alpha.5.27 experimental port.** Native Apple Silicon build, regression tests and a complete installer with GitHub update checks are available alongside the Windows download.
 
 Further Mac work covers older macOS releases, Intel builds if feasible, wider hardware validation, and future Developer ID signing/notarization.
 
