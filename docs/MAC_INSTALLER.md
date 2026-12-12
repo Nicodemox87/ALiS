@@ -1,10 +1,10 @@
 # ALiS for macOS — complete Apple Silicon installer
 
-ALiS **0.1.0-alpha.5.21, Mac build 1** is available for Apple Silicon. See [Mac port validation](MAC_PORT_ALPHA521.md). The Mac installer includes CloudCompare 2.13.2, ALiS, Python 3.12 and all six CPU classifiers. It is a research preview, not a production-certified product.
+ALiS **0.1.0-alpha.5.27, Mac build 1** is an experimental Apple Silicon build. The package includes CloudCompare 2.13.2, ALiS, Python 3.12 and six CPU classifiers.
 
-**[Download Mac 5.21 (.pkg)](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-0.1.0-alpha.5.21-macOS-arm64-Setup.pkg)** · [Checksums](https://github.com/Nicodemox87/ALiS/releases/download/v0.1.0-alpha.5.21/ALiS-macOS-SHA256SUMS.txt) · [Release](https://github.com/Nicodemox87/ALiS/releases/tag/v0.1.0-alpha.5.21) · [Windows guide](INSTALLATION.md)
+**[Mac 5.27 release and downloads](https://github.com/Nicodemox87/ALiS/releases/tag/v0.1.0-alpha.5.27)** · [Mac 5.27 validation](MAC_PORT_ALPHA527.md) · [Previous Mac 5.21 release](https://github.com/Nicodemox87/ALiS/releases/tag/v0.1.0-alpha.5.21) · [Windows guide](INSTALLATION.md)
 
-For this 5.21 build, use the generated `ALiS-0.1.0-alpha.5.21-macOS-arm64-Setup.pkg` and its matching `ALiS-macOS-arm64.json` attached to the same GitHub release. Do not use the older 5.9 checksum for it. The app always uses light appearance to keep text and icons readable.
+Verify the macOS package using the checksum or the manifest attached to its own release. The app uses light appearance.
 
 ## Requirements and contents
 

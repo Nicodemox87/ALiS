@@ -56,7 +56,7 @@ int main(int argc,char** argv){QApplication app(argc,argv);QFontDatabase::addApp
     const auto restoredNames=restored.value("fields").toObject();for(int j=0;j<2;++j){auto* sf=portableCloud.getScalarField(portableCloud.getScalarFieldIndexByName(restoredNames.value(keys[j]).toString().toUtf8()));for(unsigned i=0;i<6;++i)check(sf->getValue(i)==i*(j+1),"portable adaptive IDs restore exact native values");}
     check(archiveManifest.open(QIODevice::ReadOnly)&&archiveManifest.readAll()==originalManifest,"portable recovery never rewrites archive manifest");archiveManifest.close();
     restoreAutonomousFeatureFields(portableCloud,dir.path(),portableAudit,quint64(8)*1024*1024*1024);check(portableCloud.getNumberOfScalarFields()==2,"portable repeat reuses fields instead of allocating duplicates");
-    manifest["identity_config_utf8"]=QString::fromUtf8(signedBytes)+" ";json(dir.filePath("blocks.json"),manifest);refuses([&]{inspectFeatureRecovery(cloud,dir.path(),"fixture");});
+    manifest["identity_config_utf8"]=QString::fromUtf8(signedBytes).append(" ");json(dir.filePath("blocks.json"),manifest);refuses([&]{inspectFeatureRecovery(cloud,dir.path(),"fixture");});
     manifest["identity_config_utf8"]="{}";json(dir.filePath("blocks.json"),manifest);refuses([&]{inspectFeatureRecovery(cloud,dir.path(),"fixture");});
     identity=legacyIdentity;manifest["identity"]=identity;manifest.remove("identity_config_utf8");manifest["blocks"]=QJsonArray{a,b};json(dir.filePath("blocks.json"),manifest);
     ProgressiveFeatureStore store(&cloud,identity,keys,config);store.setOutputFolder(dir.path());store.commitFile("B0001",a.value("file").toString(),3,keys,{},true);

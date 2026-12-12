@@ -92,6 +92,20 @@ def main():
     ap.add_argument('--output',type=Path,default=REPO/'output/mac-installer')
     args=ap.parse_args();out=args.output.resolve();out.mkdir(parents=True,exist_ok=True)
     release=json.loads((CONFIG/'mac-release.json').read_text())
+    contents = args.app / 'Contents'
+    required = [
+        'MacOS/CloudCompare',
+        'MacOS/ALiS_prepare_block',
+        'PlugIns/ccPlugins/libALIS_PLUGIN.dylib',
+        'PlugIns/ccPlugins/libQLAS_IO_PLUGIN.dylib',
+        'PlugIns/ccPlugins/libQCSF_PLUGIN.dylib',
+        'Resources/ALiS/worker/alis_background.py',
+        *[f'Resources/ALiS/worker/qal_ml/monitor_assets/{name}'
+          for name in ('index.html', 'monitor.css', 'monitor.js')],
+    ]
+    missing = [name for name in required if not (contents / name).is_file()]
+    if missing:
+        raise RuntimeError('Incomplete CloudCompare install: ' + ', '.join(missing))
     stage=out/'stage'
     if stage.exists():shutil.rmtree(stage)
     app=stage/'Applications/ALiS.app';app.parent.mkdir(parents=True)
@@ -119,6 +133,9 @@ def main():
     shutil.copy2(CONFIG/'requirements.lock',resources/'requirements.lock')
     shutil.copy2(CONFIG/'runtime-source.json',resources/'runtime-source.json')
     shutil.copy2(REPO/'docs/MAC_INSTALLER.md',resources/'INSTALLAZIONE.md')
+    port_notes = REPO / 'docs/MAC_PORT_ALPHA527.md'
+    if port_notes.is_file():
+        shutil.copy2(port_notes, resources / port_notes.name)
     (resources/'MAC_INSTALL_LOCAL.md').unlink(missing_ok=True)
     for receipt in (resources/'licenses').rglob('INSTALL_RECEIPT.json'): receipt.unlink()
     # Runtime licences and wheel dist-info licences remain inside the app.

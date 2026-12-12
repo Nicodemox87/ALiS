@@ -9,7 +9,7 @@ namespace alis {
 inline bool appendFeatureTelemetry(const QString& folder,QJsonObject event){
     event.insert("timestamp_utc",QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
     event.insert("schema","alis-feature-performance-1");
-    QFile file(QDir(folder).filePath("performance.jsonl"));const auto bytes=QJsonDocument(event).toJson(QJsonDocument::Compact)+'\n';
+    QFile file(QDir(folder).filePath("performance.jsonl"));const QByteArray bytes=QJsonDocument(event).toJson(QJsonDocument::Compact)+'\n';
     return file.open(QIODevice::WriteOnly|QIODevice::Append)&&file.write(bytes)==bytes.size()&&file.flush();
 }
 }

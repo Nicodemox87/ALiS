@@ -40,6 +40,7 @@ assert all(pathlib.Path(p['filepath']).resolve().is_relative_to(root) for p in p
 print('PASS: bundled modules, bundled thread libraries, exactly one OpenMP runtime')
 '''
 subprocess.run([str(python),'-I','-B','-c',code],env=env,check=True)
+subprocess.run([str(python),'-I','-B',str(repo/'tools/test_macos_las_gps.py'),str(app/'Contents/MacOS/CloudCompare')],env=env,check=True)
 subprocess.run([str(python),'-E','-s','-B',str(repo/'tools/test_installed_macos.py'),str(app)],env=env,check=True)
 subprocess.run(['codesign','--verify','--deep','--strict',str(app)],check=True)
 print('PASS: verified PKG, relocated app, complete worker regressions, immutable signature',flush=True)
