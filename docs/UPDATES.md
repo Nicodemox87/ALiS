@@ -28,8 +28,13 @@ The official page explains the experimental status before a download/install.
 There is no remote push or user-registration list: installations that are offline,
 have disabled checks, or predate the checker cannot be guaranteed a notification.
 Updating only the 5.21 installer revision cannot alert an installed 5.21 plugin
-because its plugin version has not changed. Mac users keep the compatible 5.21
-package; no Windows-only announcement is presented as a Mac binary update.
+because its plugin version has not changed.
+
+## macOS alpha.5.27 experimental update
+
+The same GitHub release includes a separate Apple Silicon installer and manifest.
+ALiS 5.21 on a compatible Mac discovers it through the Mac update check. This
+installer requires macOS 27 or later. [Mac installation guide](MAC_INSTALLER.md).
 
 For GitHub notifications, users can independently enable **Watch → Custom →
 Releases**. Publishing a release does not provide confirmation that every

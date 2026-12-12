@@ -2,6 +2,7 @@
 #include "FeatureEngine.h"
 #include "MemorySafety.h"
 #include "QuantileSelection.h"
+#include "FeatureSearchBudget.h"
 
 #include <ccBBox.h>
 #include <ccNormalVectors.h>
@@ -850,8 +851,6 @@ namespace
 
 				for (ScaleWork& scale : *context->scales)
 				{
-					// One sorted maximum-radius search, then accumulate the same
-					// distance-ordered Welford prefix once across increasing scales.
 					while(eligibleCount<std::size_t(found)&&search.pointsInNeighbourhood[eligibleCount].squareDistd<=scale.localRadiusSquared)
 					{
 						const CCCoreLib::DgmOctree::PointDescriptor& descriptor = search.pointsInNeighbourhood[eligibleCount++];
@@ -1339,7 +1338,8 @@ namespace alis
 		const std::uint64_t budget=options.additionalMemoryBudget ? options.additionalMemoryBudget : availableRamBytes()*2/5;
 		// Octree / cell traversal bookkeeping plus bounded per-thread search,
 		// quantiles and allocator overhead. Existing arrays already consume RAM.
-		const long double scratch=static_cast<long double>(threads)*std::min<std::size_t>(pointCount,options.maxNeighbourhoodCandidates?options.maxNeighbourhoodCandidates:pointCount)*96;
+		const std::size_t candidateLimit=options.automaticNeighbourhoodBudget?std::size_t(alis::featureCandidateBudget(budget,threads)):options.maxNeighbourhoodCandidates;
+		const long double scratch=static_cast<long double>(threads)*std::min<std::size_t>(pointCount,candidateLimit?candidateLimit:pointCount)*96;
 		const long double needed=static_cast<long double>(requestedBytes)+static_cast<long double>(pointCount)*128+scratch;
 		if(needed>budget) {
 			error="Feature safety budget exceeded before allocation. Use smaller spatial blocks with full-radius overlap, fewer output fields, or free RAM. No radii or points were changed.";
@@ -1356,6 +1356,21 @@ namespace alis
 			return false;
 		}
 
+		// Exact dense-context shortcut: when every radius strictly covers the
+		// entire finite support bounding box, every query has N-1 neighbours.
+		// Avoid an otherwise quadratic search without truncating or sampling.
+		const auto supportBox=m_impl->cloud->getOwnBB();
+		const double supportDiagonal=supportBox.isValid()?(supportBox.maxCorner()-supportBox.minCorner()).normd():std::numeric_limits<double>::infinity();
+		const bool wholeSupportCounts=options.automaticNeighbourhoodBudget&&std::all_of(missingKeys.begin(),missingKeys.end(),[&](const FeatureKey& key){return key.feature==FeatureId::NeighborCount&&key.radius*globalScale>supportDiagonal*(1+4*std::numeric_limits<PointCoordinateType>::epsilon());});
+		if(wholeSupportCounts){
+			try{
+				for(unsigned i=0;i<pointCount;++i){const auto* p=m_impl->cloud->getPoint(i);if(!finite(p->x)||!finite(p->y)||!finite(p->z)){error="Nonfinite support coordinates in exact neighbour counts.";return false;}if((i&65535)==0&&progress&&progress->isCancelRequested()){error="Feature computation was canceled.";return false;}}
+				std::map<FeatureKey,CacheEntry> calculated;std::set<double> radii;
+				for(const auto& key:missingKeys){CacheEntry entry;entry.values.assign(pointCount,CCCoreLib::NAN_VALUE);for(unsigned i=0;i<pointCount;++i){if((i&65535)==0&&progress&&progress->isCancelRequested()){error="Feature computation was canceled.";return false;}if(!options.queryMask||(*options.queryMask)[i])entry.values[i]=ScalarType(pointCount-1);}calculated.emplace(key,std::move(entry));radii.insert(key.radius);}
+				if(replaceScope)m_impl->cache.swap(calculated);else{std::vector<decltype(m_impl->cache.begin())> inserted;inserted.reserve(calculated.size());try{for(auto& item:calculated)inserted.push_back(m_impl->cache.emplace(item.first,std::move(item.second)).first);}catch(...){for(const auto& it:inserted)m_impl->cache.erase(it);throw;}}
+				m_impl->partialCache=options.queryMask!=nullptr;report.computedFields=missingKeys.size();report.processedScales=radii.size();report.elapsedSeconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();if(progress)progress->update(100);return true;
+			}catch(const std::bad_alloc&){error="Insufficient memory for exact neighbour-count cache.";return false;}
+		}
 		bool octreeBuilt = false;
 		bool octreeReused = false;
 		if (!m_impl->acquireOctree(octreeBuilt, octreeReused, progress, error))
@@ -1430,7 +1445,7 @@ namespace alis
 		context.scales = &scales;
 		context.inverseGlobalScale = 1.0 / globalScale;
 		context.globalShift = m_impl->cloud->getGlobalShift();
-		context.candidateLimit = options.maxNeighbourhoodCandidates;
+		context.candidateLimit = candidateLimit;
 		context.callback = progress;
 		context.queryMask = options.queryMask;
 		for(const auto& scale:scales){context.needGeometry|=scale.needGeometry;context.needZQuantiles|=scale.needZQuantiles;}

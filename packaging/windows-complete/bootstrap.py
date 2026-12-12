@@ -22,6 +22,8 @@ import urllib.request
 
 HERE = Path(__file__).resolve().parent
 LOG = None
+OFFICIAL_HOST_SHA = '6f79a0e283b06c48e618df145c0a26d0da39c798b19d08c3e934c07e6212172c'
+OFFICIAL_QT_SHA = '8d2ff4ce9096ddccc4f4cd62c2e41fc854cfd1b0d6e8d296645a7f5fd4ae565a'
 
 
 def say(message):
@@ -84,11 +86,21 @@ def is_x64(path):
 def compatible_host(folder):
     folder = Path(folder)
     try:
-        lines = (folder / 'CHANGELOG.md').read_text(encoding='utf-8-sig').splitlines()[:10]
-        return (any(re.match(r'^v2\.13\.2\b', s) for s in lines)
-                and is_x64(folder / 'CloudCompare.exe') and is_x64(folder / 'Qt5Core.dll')
-                and not (folder / 'Qt6Core.dll').exists()
-                and not (folder / 'Qt5Core_conda.dll').exists())
+        if (not is_x64(folder / 'CloudCompare.exe') or not is_x64(folder / 'Qt5Core.dll')
+                or (folder / 'Qt6Core.dll').exists() or (folder / 'Qt5Core_conda.dll').exists()):
+            return False
+        # A text changelog is not an executable identity. Match the official
+        # tested distribution and refuse conflicting first release headings.
+        if (digest(folder / 'CloudCompare.exe') != OFFICIAL_HOST_SHA
+                or digest(folder / 'Qt5Core.dll') != OFFICIAL_QT_SHA):
+            return False
+        changes = folder / 'CHANGELOG.md'
+        lines = changes.read_text(encoding='utf-8-sig').splitlines()[:256] if changes.exists() else []
+        for line in lines:
+            heading = re.match(r'^\s*(?:#{1,6}\s*)?v?(\d+\.\d+(?:\.\d+)?)(?:\s|$|\()', line)
+            if heading:
+                return heading[1] == '2.13.2' and not re.search(r'alpha|beta|dev|\brc\b', line, re.I)
+        return True
     except (OSError, UnicodeError):
         return False
 
@@ -208,6 +220,16 @@ def activate_runtime(python):
     return old
 
 
+def plugin_arguments(item, host, logs):
+    if item.get('installer_kind') == 'checked-updater-r3':
+        return ['--silent', '--target', str(host), '--log', str(logs / 'alis-plugin.log')]
+    if item.get('installer_kind') not in (None, 'inno'):
+        raise ValueError('Unsupported native installer kind')
+    return ['/SP-', '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART',
+            '/RESTARTEXITCODE=3010', '/DIR=' + str(host), '/TASKS=desktopicon',
+            '/LOG=' + str(logs / 'alis-plugin.log')]
+
+
 def install(args):
     manifest = json.loads((HERE / 'dependencies.json').read_text(encoding='utf-8'))
     if sys.platform != 'win32' or struct.calcsize('P') != 8 or sys.version_info[:2] != (3, 12):
@@ -232,9 +254,7 @@ def install(args):
         raise RuntimeError('CloudCompare compatibility verification failed. ALiS was not installed.')
     say('STEP 2/5: Install ALiS plugin and native block worker')
     setup = download(manifest['alis'], args.cache)
-    elevated_installer(setup, ['/SP-', '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART',
-                              '/RESTARTEXITCODE=3010', '/DIR=' + str(host), '/TASKS=desktopicon',
-                              '/LOG=' + str(args.logs / 'alis-plugin.log')])
+    elevated_installer(setup, plugin_arguments(manifest['alis'], host, args.logs))
     for filename, key in [('plugins/ALIS_PLUGIN.dll', 'dll_sha256'), ('ALiS_prepare_block.exe', 'worker_sha256')]:
         if digest(host / filename) != manifest['alis'][key]:
             raise RuntimeError('Installed native file hash mismatch: ' + filename)

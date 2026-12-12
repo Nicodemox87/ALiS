@@ -4,6 +4,7 @@
 #include "MlInputFields.h"
 #include "MemorySafety.h"
 #include "PlatformPaths.h"
+#include "CloudWorkPaths.h"
 #include <ccPointCloud.h>
 #include <QApplication>
 #include <QCheckBox>
@@ -67,7 +68,10 @@ void WorkspaceController::prepareModelData(const QString& python,const QString& 
     auto* selected=new QLabel(cloud?QString("%1 - %2 points").arg(cloud->getName()).arg(count):"No selected CC cloud: choose disk mode");form->addRow("CC snapshot",selected);
     if(!cloud)source->setCurrentIndex(1);
     auto* input=pathRow("Disk LAS / LAZ",QString(),false,"Point clouds (*.las *.laz)");
-    auto* output=pathRow("Job / output folder",QDir::homePath()+"/ALiS_jobs/prepare_"+QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss"),true,QString());
+    const QString token=QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss");
+    auto* output=pathRow("Job / output folder",cloud&&!cloudSourceDirectory(*cloud).isEmpty()?QDir(cloudSourceDirectory(*cloud)).filePath("ALiS/prepare_"+token):QString(),true,QString());
+    output->setPlaceholderText("Choose a folder beside the source cloud");
+    connect(input,&QLineEdit::textChanged,&dialog,[=](const QString& path){if(output->text().isEmpty()&&QFileInfo(path).isFile())output->setText(QDir(QFileInfo(path).absolutePath()).filePath("ALiS/prepare_"+token));});
     auto* size=new QDoubleSpinBox;size->setRange(1,10000);size->setValue(50);size->setSuffix(" m");form->addRow("Maximum block side",size);
     auto* budget=new QDoubleSpinBox;budget->setRange(.5,64);budget->setValue(2);budget->setSuffix(" GiB");form->addRow("Additional worker RAM budget",budget);
     auto* metric=new QCheckBox("Coordinates / radii are in metres (verify CRS units)");form->addRow(metric);
@@ -113,6 +117,7 @@ void WorkspaceController::prepareModelData(const QString& python,const QString& 
         for(int r=0;r<form->rowCount();++r)for(auto role:{QFormLayout::FieldRole,QFormLayout::SpanningRole})if(auto* item=form->itemAt(r,role))if(item->widget())item->widget()->setEnabled(false);
         try {
             if(!trust->isChecked())throw std::runtime_error("Confirm that you trust the model before opening executable model artifacts.");
+            if(output->text().trimmed().isEmpty())throw std::runtime_error("Choose an output folder beside the source cloud");
             job=QDir(output->text().trimmed()).absolutePath();if(!QDir().mkpath(job))throw std::runtime_error("Cannot create output directory");
             // Removing only our cancellation marker is the explicit resume action.
             if(action==1||action==2)QFile::remove(QDir(job).filePath("CANCEL"));

@@ -7,7 +7,7 @@
 AppId=ALiS-Complete-Setup-r1
 AppName=ALiS Complete Online Setup
 AppVersion={#Version}
-AppVerName=ALiS {#Version} — Complete Setup r1
+AppVerName=ALiS {#Version} EXPERIMENTAL — Complete Online Setup r1
 AppPublisher=Nicodemo Abate — CNR-ISPC
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64os

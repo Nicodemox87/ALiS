@@ -48,7 +48,7 @@
 
 Adds bounded background processing, block/resource monitoring, recoverable disk attributes and paged inspection. This is an opt-in research preview, **not production certification**. Back up your BIN first. On Windows, both installers use the same 5.27 plugin for CloudCompare 2.13.2 x64 / Qt5.15.2. The Windows complete wizard installs missing prerequisites and the offline updater is for an already configured host. Review the release's tests, checksums and limits.
 
-The 5.27 release includes separate corresponding source archives for Windows and Mac. The Mac port is also available on the [macOS 5.27 branch](https://github.com/Nicodemox87/ALiS/tree/port/macos-alpha5.27). The default branch remains the 5.21 source baseline.
+The 5.27 release includes separate corresponding source archives for Windows and Mac. The Mac port is also available on the [macOS 5.27 branch](https://github.com/Nicodemox87/ALiS/tree/port/macos-alpha5.27). The default branch contains the shared 5.27 source for both platforms.
 
 Windows alpha.5.9–5.26 users with automatic update checks enabled can see the new version on the next successful daily startup check, or **Settings → Updates → Check GitHub now**. No silent download/install, telemetry or guaranteed notification to offline/opted-out users. [Update behaviour](docs/UPDATES.md).
 

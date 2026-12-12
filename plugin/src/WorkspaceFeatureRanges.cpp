@@ -2,6 +2,7 @@
 #include "WorkspaceController.h"
 #include "WorkspaceDock.h"
 #include "FeatureRangeRules.h"
+#include "CloudWorkPaths.h"
 #include <ccPointCloud.h>
 #include <ccScalarField.h>
 #include <ccColorScale.h>
@@ -101,7 +102,9 @@ void WorkspaceController::openFeatureRangeReview(){
     auto* active=new QCheckBox(QStringLiteral("Use range for this feature"));auto* low=new QDoubleSpinBox;auto* high=new QDoubleSpinBox;
     for(auto* spin:{low,high}){spin->setDecimals(9);spin->setRange(-1e30,1e30);}
     auto* form=new QFormLayout;form->addRow(active);form->addRow(QStringLiteral("Minimum (inclusive)"),low);form->addRow(QStringLiteral("Maximum (inclusive)"),high);right->addLayout(form);body->addLayout(right,1);layout->addLayout(body);
-    auto* output=new QLineEdit(QDir(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)).filePath("ALiS/feature-range-reviews"));
+    const auto sourceDirectory=cloudSourceDirectory(*cloud);
+    auto* output=new QLineEdit(sourceDirectory.isEmpty()?QString():QDir(sourceDirectory).filePath("ALiS/feature-range-reviews"));
+    output->setPlaceholderText("Choose a report folder beside the cloud");
     auto* browse=new QPushButton(QStringLiteral("Output folder…"));auto* paths=new QHBoxLayout;paths->addWidget(output);paths->addWidget(browse);layout->addLayout(paths);
     auto* apply=new QPushButton(QStringLiteral("Apply all enabled ranges → To validate"));apply->setObjectName("ALiS.FeatureRanges.Apply");auto* reset=new QPushButton(QStringLiteral("Reset review"));auto* savePlot=new QPushButton(QStringLiteral("Save chart PNG"));auto* close=new QPushButton(QStringLiteral("Close"));auto* buttons=new QHBoxLayout;buttons->addWidget(savePlot);buttons->addWidget(apply);buttons->addWidget(reset);buttons->addWidget(close);layout->addLayout(buttons);
     std::map<QString,QJsonObject> rules;bool loading=false;

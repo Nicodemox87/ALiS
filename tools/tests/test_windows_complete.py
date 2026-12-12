@@ -17,7 +17,14 @@ class CompleteSetupTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
+        fixture = self.root/'fixture.exe'
+        self.pe(fixture)
+        fixture_sha = b.digest(fixture)
+        self.host_pin = patch.object(b, 'OFFICIAL_HOST_SHA', fixture_sha)
+        self.qt_pin = patch.object(b, 'OFFICIAL_QT_SHA', fixture_sha)
+        self.host_pin.start(); self.qt_pin.start()
     def tearDown(self):
+        self.host_pin.stop(); self.qt_pin.stop()
         self.temp.cleanup()
     def pe(self, path, machine=b'\x64\x86'):
         data = bytearray(512)
@@ -38,6 +45,23 @@ class CompleteSetupTests(unittest.TestCase):
     def test_missing_host_installs_dedicated(self):
         target = self.root/'new'
         self.assertEqual(b.select_host([], target), (target, True))
+    def test_official_host_without_changelog(self):
+        p = self.host(); (p/'CHANGELOG.md').unlink()
+        self.assertTrue(b.compatible_host(p))
+    def test_long_markdown_preamble(self):
+        p = self.host('intro\n'*30+'## v2.13.2 (Kharkiv)')
+        self.assertTrue(b.compatible_host(p))
+    def test_newer_heading_not_rescued_by_history(self):
+        self.assertFalse(b.compatible_host(self.host('v2.14.0\nv2.13.2')))
+    def test_changelog_cannot_authenticate_binary(self):
+        p = self.host(); exe=p/'CloudCompare.exe'; exe.write_bytes(exe.read_bytes()+b'unknown')
+        self.assertFalse(b.compatible_host(p))
+    def test_checked_updater_arguments(self):
+        self.assertEqual(b.plugin_arguments({'installer_kind':'checked-updater-r3'}, Path('host'), Path('logs')),
+                         ['--silent', '--target', 'host', '--log', str(Path('logs')/'alis-plugin.log')])
+    def test_unknown_installer_kind_rejected(self):
+        with self.assertRaises(ValueError):
+            b.plugin_arguments({'installer_kind':'unknown'}, Path('host'), Path('logs'))
     def test_other_version_not_overwritten(self):
         p = self.host('v2.14.0')
         with self.assertRaisesRegex(RuntimeError, 'nothing overwritten'):

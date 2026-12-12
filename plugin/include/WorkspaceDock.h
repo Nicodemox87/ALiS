@@ -6,6 +6,7 @@
 #include <QList>
 #include <QStringList>
 #include <QVector>
+#include <QSet>
 #include "ProcessingPreset.h"
 
 class QAbstractButton;
@@ -47,6 +48,7 @@ namespace alis
 		QStringList selectedFeatureIds() const;
 		QStringList selectedModelFeatureKeys() const;
 		QStringList selectedBootstrapFeatureKeys() const;
+		QSet<int> requestedSemanticClasses() const;
 		QStringList selectedModelSpecifications() const;
 		QStringList selectedCatalogModelPaths() const;
 		QString modelRepositoryPath() const;
@@ -128,6 +130,7 @@ namespace alis
 		void displayRefreshRequested();
 		void pointSelectionRequested();
 		void semanticParametersRequested();
+		void semanticFeatureRequirementsRequested();
 		void buildingCleaningRequested();
 		void computeDfmRequested(double step,bool fill,double maxEdge);
 		void manageScalarFieldsRequested();

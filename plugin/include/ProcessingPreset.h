@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 #include "WorkspaceLogic.h"
+#include "FeatureSpeedProfiles.h"
 #include <QJsonObject>
 #include <QStringList>
 #include <QVector>
@@ -13,7 +14,7 @@ struct ProcessingPreset {
     QVector<double> windows = {3,6,12,20}, thresholds = {.5,.8,1.4,2.0};
     double cellSize = .5, dtmStep = .5;
     QStringList features;
-    QVector<double> radii = {.25,.5,1};
+    QVector<double> radii = automaticAnalysisRadii();
     double minimumRadius = .1, maximumRadius = 3;
     bool useReturns = true;
     QJsonObject sourceProfile;

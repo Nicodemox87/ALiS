@@ -9,11 +9,12 @@ import zipfile
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument('--iscc', required=True)
+parser.add_argument('--out', type=Path, default=root/'output/complete-bootstrap')
 args = parser.parse_args()
 version = json.loads((root/'plugin/info.json').read_text(encoding='utf-8'))['version']
-out = root/'output/complete-bootstrap'
+out = args.out.resolve()
 out.mkdir(parents=True, exist_ok=True)
-subprocess.run([args.iscc, '/DVersion='+version, str(root/'packaging/windows-complete/CompleteSetup.iss')], check=True)
+subprocess.run([args.iscc, '/DVersion='+version, '/O'+str(out), str(root/'packaging/windows-complete/CompleteSetup.iss')], check=True)
 prefix = f'ALiS-{version}-Windows-x64-Complete-'
 exe = out/(prefix+'Setup-r1.exe')
 src = out/(prefix+'Source-r1.zip')

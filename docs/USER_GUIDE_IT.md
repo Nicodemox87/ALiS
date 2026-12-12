@@ -359,4 +359,4 @@ Non cancellare checkpoint o intermedi prima di avere riaperto e verificato il ri
 | Selezione operativa rifiutata | Il comando non supporta quel sottoinsieme. Disattivarlo consapevolmente oppure usare un percorso compatibile; non presumere che lavori solo sui punti visibili. |
 | Plugin non caricato | Controllare host 2.13.2 x64 Qt5, DLL corretta, chiusura del vecchio processo e log dei plugin. |
 
-Per bug e richieste: [GitHub Issues](https://github.com/Nicodemox87/ALiS/issues). Per novità e limiti di questa versione: [release 5.21](RELEASE_ALPHA521.md). **Prossimo passo: aggiornare e collaudare il pacchetto macOS.**
+Per bug e richieste: [GitHub Issues](https://github.com/Nicodemox87/ALiS/issues). Per novità e limiti di questa versione: [release 5.21](RELEASE_ALPHA521.md). La [5.27 sperimentale](RELEASE_ALPHA527_EXPERIMENTAL.md) è disponibile per Windows x64 e macOS Apple Silicon.

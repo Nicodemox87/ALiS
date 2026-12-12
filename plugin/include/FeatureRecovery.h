@@ -15,7 +15,16 @@ inline QJsonObject inspectFeatureRecovery(ccPointCloud& cloud,const QString& fol
     checkpointCheck(manifest.value("schema").toString()=="alis-spatial-blocks-2"&&config.value("point_count").toDouble()==cloud.size()&&!coordinateHash.isEmpty()&&config.value("coordinate_sha256").toString()==coordinateHash,"Recovery refused: cloud coordinates/order/count do not match the saved job");
     const auto identity=manifest.value("identity").toString();QStringList keys;for(auto key:config.value("features").toArray())keys<<key.toString();
     checkpointCheck(!identity.isEmpty()&&!keys.isEmpty(),"Missing recovery schema");
-    const auto expected=QString::fromLatin1(QCryptographicHash::hash(QJsonDocument(config).toJson(QJsonDocument::Compact),QCryptographicHash::Sha256).toHex());
+    // Python and Qt serialize equal JSON numbers differently (100.0 / 100).
+    // Autonomous archives retain the exact signed bytes; validate both their
+    // parsed configuration and SHA rather than silently rewriting that identity.
+    auto encoded=QJsonDocument(config).toJson(QJsonDocument::Compact);
+    if(manifest.contains("identity_config_utf8")) {
+        encoded=manifest.value("identity_config_utf8").toString().toUtf8();
+        QJsonParseError parseError;const auto signedConfig=QJsonDocument::fromJson(encoded,&parseError);
+        checkpointCheck(parseError.error==QJsonParseError::NoError&&signedConfig.isObject()&&signedConfig.object()==config,"Recovery signed configuration mismatch");
+    }
+    const auto expected=QString::fromLatin1(QCryptographicHash::hash(encoded,QCryptographicHash::Sha256).toHex());
     checkpointCheck(identity==expected,"Recovery configuration identity mismatch");
     checkpointCheck(cloud.size()<=unsigned(std::numeric_limits<int>::max()),"Recovery ownership exceeds supported point count");
     QBitArray ownership(int(cloud.size()),false);QJsonArray validated;QSet<QString> names;

@@ -1,7 +1,7 @@
-# ALiS alpha.5.27 Windows experimental preview
+# ALiS alpha.5.27 experimental preview
 
-**Experimental, opt-in Windows x64 build for CloudCompare 2.13.2 / Qt 5.15.2.**
-It is not a macOS update, a Qt6 plugin, or a certified production release.
+**Experimental, opt-in release for Windows x64 and macOS Apple Silicon based on CloudCompare 2.13.2 / Qt 5.**
+Use the [separate Windows and macOS downloads](https://github.com/Nicodemox87/ALiS/releases/tag/v0.1.0-alpha.5.27). The Mac installer requires macOS 27+ and includes the CPU runtime. See the [Mac guide](MAC_INSTALLER.md) and [Mac validation](MAC_PORT_ALPHA527.md).
 
 Compared with the public alpha.5.21 baseline, the development line adds bounded
 background feature orchestration, localhost progress and block/resource display,
@@ -10,7 +10,7 @@ selection infrastructure and additional failure/recovery diagnostics. Feature
 identities and original point IDs remain explicit. Scientific class proposals,
 Building cleaning and interpolation require expert review.
 
-Save and retain a backup of your BIN before installing. The updater replaces
+Save and retain a backup of your BIN before installing. The Windows offline updater replaces
 managed ALiS plugin/worker files inside a verified compatible host, retaining
 verified backups and rolling back on errors. It does not install CloudCompare,
 Python, CUDA drivers or a training model. It does not delete external surveys,
@@ -30,5 +30,5 @@ private point clouds, trained models or unpublished manuscript results are bundl
 
 Use the separately attached corresponding-source archive for this experimental
 binary. The historical 5.21 release tag and automatic source archives are not the
-source of the 5.27 binary. The package manifest records source and payload hashes.
+source of the 5.27 binary. The Windows package manifest records source and payload hashes. The Mac release includes its own corresponding sources and SHA-256 manifest.
 

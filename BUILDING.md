@@ -40,9 +40,9 @@ Install optional PyTorch/XGBoost for their tests; capability skips are not succe
 
 The release does not bundle the host or Python. It includes the matching Qt minimal platform plugin for the isolated native worker; its corresponding Qt Base source archive is attached to the release. Full fresh-machine build and interactive installation testing remain community-validation work; local native-load, regression, archive and checksum checks are not a substitute for that.
 
-## macOS alpha.5.21 port
+## macOS alpha.5.27 port
 
-Use the native Apple Silicon build on the local macOS branch. Developer tools:
+Build the shared 5.27 source natively on Apple Silicon. Developer tools:
 Xcode Command Line Tools and Homebrew `cmake ninja qt@5 eigen cgal laszip
 python@3.12 libomp`. `bash tools/build_macos.sh` builds the pinned host and runs
 all native regressions. CGAL is required for DFM Delaunay interpolation; do not
@@ -53,6 +53,6 @@ Then run `python3 tools/build_macos_installer.py` and the package verification
 command documented in [MAC_INSTALLER.md](docs/MAC_INSTALLER.md). An already
 prepared portable Python 3.12.15 runtime may be supplied with `--runtime`; the
 builder copies it into private staging and audits the resulting bundle. It does
-not modify the supplied runtime. See [local validation](docs/MAC_PORT_ALPHA521.md)
+not modify the supplied runtime. See [5.27 validation](docs/MAC_PORT_ALPHA527.md)
 for current results and limitations. No build command publishes or installs the
 new app into `/Applications`.

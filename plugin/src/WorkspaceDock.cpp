@@ -3,6 +3,7 @@
 
 #include "ModelCatalog.h"
 #include "WorkspaceLogic.h"
+#include "FeatureSpeedProfiles.h"
 
 #include <QAbstractButton>
 #include <QCheckBox>
@@ -231,7 +232,7 @@ namespace alis
 		root->addWidget(progressRow);
 
 		setWidget(content);
-		setScaleRadii({0.10, 0.25, 0.50, 1.00, 2.00, 5.00, 10.00});
+		setScaleRadii(automaticAnalysisRadii());
 		clearSession();
 		clearProgress();
 	}
@@ -818,6 +819,8 @@ namespace alis
 		auto* vegetationFine=named(new PrecisionSpinBox,"ALiS.Workspace.Terrain.Vegetation.FineLimit");vegetationFine->setRange(.05,.5);vegetationFine->setDecimals(3);vegetationFine->setValue(.25);
 		vegetationForm->addRow(infoCaption(QStringLiteral("Target support for initial scale"),QStringLiteral("Initial estimate r=sqrt(k/(pi*density)). This assumes locally homogeneous planar sampling. It is NOT guaranteed support on vertical walls or in canopy. Actual neighbours are checked per point. Larger k suggests larger radii only within the physical limits below.")),vegetationTarget);
 		vegetationForm->addRow(infoCaption(QStringLiteral("Fine-scale radius limit (m)"),QStringLiteral("Physical protection against mixing a small wall with surrounding leaves. Effective radii: r, 2r, 4r; r is limited by this value and maximum radius/4. If support remains insufficient, points stay uncertain: the radius is not expanded without bounds. These settings apply ONLY to adaptive geometry, never to a trained model.")),vegetationFine);
+		auto* sharedScales=named(new QCheckBox(QStringLiteral("Reuse scales from Prepare > Features (recommended)")),"ALiS.Workspace.Terrain.Vegetation.SharedScales");sharedScales->setChecked(true);sharedScales->setToolTip("Use three prepared scales instead of creating a second density-derived feature schema. For more than three scales: smallest / middle / largest. For fewer than three: choose three or explicitly uncheck for adaptive scales. Saved models keep their own scales.");vegetationForm->addRow(sharedScales);
+		auto updateScaleControls=[=](bool shared){vegetationRadius->setEnabled(!shared);vegetationTarget->setEnabled(!shared);vegetationFine->setEnabled(!shared);};connect(sharedScales,&QCheckBox::toggled,this,updateScaleControls);updateScaleControls(true);
 		geometryLayout->addLayout(vegetationForm);vegetationLayout->addWidget(geometryControls);
 		auto* localControls=new QWidget;auto* localLayout=new QVBoxLayout(localControls);localLayout->setContentsMargins(0,0,0,0);
 		auto* localModel=named(new QLineEdit,"ALiS.Workspace.Terrain.Vegetation.ModelPath");
@@ -846,7 +849,7 @@ namespace alis
 		connect(localModel,&QLineEdit::textChanged,this,[refreshModel](){refreshModel();});refreshModel();
 		connect(localBrowse,&QPushButton::clicked,this,[this,localModel](){auto p=QFileDialog::getOpenFileName(this,QStringLiteral("Trusted local vegetation model"),localModel->text(),QStringLiteral("ALiS vegetation model (*.joblib)"));if(!p.isEmpty())localModel->setText(p);});
 		auto* vegetationOutput = named(new QLineEdit, "ALiS.Workspace.Terrain.Vegetation.Output");
-		vegetationOutput->setText(QSettings().value(QStringLiteral("ALiS/vegetation/output"), QDir(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)).filePath(QStringLiteral("ALiS/vegetation-tests"))).toString());
+		vegetationOutput->setPlaceholderText(QStringLiteral("Source-local report folder; choose a cloud first"));
 		auto* vegetationBrowse = commandButton(QStringLiteral("Report folder…"),"ALiS.Workspace.Terrain.Vegetation.Browse");
 		auto* vegetationOpen = commandButton(QStringLiteral("Open reports"),"ALiS.Workspace.Terrain.Vegetation.OpenReports");
 		auto* vegetationPaths = new QHBoxLayout; vegetationPaths->addWidget(vegetationOutput);vegetationPaths->addWidget(vegetationBrowse);vegetationPaths->addWidget(vegetationOpen);vegetationLayout->addLayout(vegetationPaths);
@@ -1005,9 +1008,7 @@ namespace alis
 			QListWidgetItem* item = new QListWidgetItem(feature.second, m_featureList);
 			item->setData(Qt::UserRole, feature.first);
 			item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
-			const bool initial = feature.first == QStringLiteral("roughness")
-			                  || feature.first == QStringLiteral("verticality")
-			                  || feature.first == QStringLiteral("planarity");
+			const bool initial = automaticAnalysisFeatures().contains(feature.first);
 			item->setCheckState(initial ? Qt::Checked : Qt::Unchecked);
 		}
 		m_featureList->setMinimumHeight(300);
@@ -1024,6 +1025,8 @@ namespace alis
 			});
 			registerCommandButton(button);
 		}
+		auto* automatic=commandButton(QStringLiteral("Automatic standard — shared features / scales"),"ALiS.Features.AutomaticStandard");selectionLayout->addWidget(automatic);registerCommandButton(automatic);
+		connect(automatic,&QPushButton::clicked,this,[this](){const QSignalBlocker block(m_featureList);for(int i=0;i<m_featureList->count();++i){auto* item=m_featureList->item(i);item->setCheckState(automaticAnalysisFeatures().contains(item->data(Qt::UserRole).toString())?Qt::Checked:Qt::Unchecked);}setScaleRadii(automaticAnalysisRadii());Q_EMIT featureSelectionChanged(selectedFeatureIds());Q_EMIT scaleRadiiChanged(scaleRadii());updateCommandAvailability();});
 		selectionLayout->addLayout(selectCommands);
 		selectionLayout->addWidget(m_featureList);
 		m_computeFeaturesButton = commandButton(QStringLiteral("Compute Selected Features"),
@@ -1108,9 +1111,10 @@ namespace alis
 		for(const auto& item:QList<QPair<int,QString>>{{2,"Ground (applied mask)"},{3,"Low vegetation (≤2 m)"},{4,"Medium vegetation (2–5 m)"},{5,"High vegetation (>5 m)"},{128,"Roofs"},{129,"Vertical walls"},{130,"Utility poles"},{131,"Wires / cables"}}){
 			auto* check=new QCheckBox(item.first==3?QStringLiteral("Low vegetation (configured HAG band)"):item.first==4?QStringLiteral("Medium vegetation (configured HAG band)"):item.first==5?QStringLiteral("High vegetation (configured HAG band)"):item.second);check->setChecked(true);if(item.first==2){check->setEnabled(false);check->setToolTip("Existing applied Ground is always preserved, including when only wires/poles are requested.");}check->setProperty("asprs",item.first);m_semanticClassChecks<<check;semanticLayout->addWidget(check);
 		}
-		auto* semanticNote=new QLabel(QStringLiteral("Other is always retained. Roof128 / wall129 / pole130 / wire131 are ALiS custom classes. Uses existing valid planarity/sphericity at 2/4 m and normal Z at 2 m. HAG is required for vegetation, poles and wires. Names of empty columns are not computed features. Isolated poles/trunks and ambiguous branches remain Other."));semanticNote->setWordWrap(true);semanticNote->setMinimumWidth(0);semanticNote->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);semanticLayout->addWidget(semanticNote);
+		auto* semanticNote=new QLabel(QStringLiteral("Other is always retained. Roof128 / wall129 / pole130 / wire131 are ALiS custom classes. NO fixed feature radius: choose your primary scale from Prepare > Features; a larger secondary scale is optional. Check required/optional inputs below before classifying. Ground is reused. HAG is needed for vegetation/poles/wires; normal Z only for roofs/walls. Empty/partial columns are not computed inputs. Changing radii changes the hypotheses; review Derived before Apply."));semanticNote->setWordWrap(true);semanticNote->setMinimumWidth(0);semanticNote->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);semanticLayout->addWidget(semanticNote);
 		bootstrapForm->addRow(QStringLiteral("Requested classes"),semanticClasses);
 		auto* tune=commandButton(QStringLiteral("Explain / tune structures and vegetation…"),"ALiS.Automatic.Tune");semanticLayout->addWidget(tune);connect(tune,&QPushButton::clicked,this,&WorkspaceDock::semanticParametersRequested);
+		auto* requirements=commandButton(QStringLiteral("Check required / optional features — suggest missing calculations…"),"ALiS.Automatic.FeatureRequirements");semanticLayout->addWidget(requirements);connect(requirements,&QPushButton::clicked,this,&WorkspaceDock::semanticFeatureRequirementsRequested);
 		auto updateMethod=[this,bootstrapForm,semanticClasses]() {
 			const bool semantic=m_bootstrapEngineCombo->currentData().toString()==QStringLiteral("geometry_semantic");
 			semanticClasses->setVisible(semantic);if(auto* label=bootstrapForm->labelForField(semanticClasses))label->setVisible(semantic);
@@ -1964,6 +1968,10 @@ namespace alis
 		return radii;
 	}
 
+	QSet<int> WorkspaceDock::requestedSemanticClasses() const
+	{
+		QSet<int> classes;for(auto* check:m_semanticClassChecks)if(check->isChecked())classes.insert(check->property("asprs").toInt());return classes;
+	}
 	QStringList WorkspaceDock::selectedFeatureIds() const
 	{
 		QStringList result;
@@ -2679,7 +2687,7 @@ namespace alis
 		if (m_bootstrapRunButton)
 		{
 			m_bootstrapRunButton->setEnabled(ready && (m_bootstrapEngineCombo->currentData().toString()==QStringLiteral("geometry_semantic") || !selectedBootstrapFeatureKeys().isEmpty()));
-			m_bootstrapRunButton->setToolTip(QStringLiteral("Geometry mode: choose classes, reuse applied Ground and 2/4 m features; HAG is required for vegetation. Experimental Derived proposals only. Exploration modes: group checked fields/RGB into clusters, then assign meaning manually."));
+			m_bootstrapRunButton->setToolTip(QStringLiteral("Geometry mode: choose classes; check required inputs at your chosen primary and optional secondary radius, never fixed 2/4 m. Ground is reused; HAG is required for vegetation/poles/wires. Experimental Derived proposals only. Exploration modes use checked fields/RGB and require manual interpretation."));
 		}
 		m_computeFeaturesButton->setEnabled(ready && m_metricUnitsConfirmed && !selectedFeatureIds().isEmpty());
 		m_suggestScalesButton->setEnabled(ready && m_metricUnitsConfirmed);

@@ -118,6 +118,8 @@ namespace alis
 		//! Bound the octree candidate buffer BEFORE neighbourhood allocation.
 		//! A conservative cell-cube upper bound; aborts, never truncates neighbours.
 		std::size_t maxNeighbourhoodCandidates = 200000;
+		//! Isolated workers may derive a larger bounded search buffer from RAM.
+		bool automaticNeighbourhoodBudget = false;
 		//! 0 derives a budget from currently available RAM. Excludes existing cache.
 		std::size_t additionalMemoryBudget = 0;
 		//! Optional core-only query mask. All points remain neighbourhood support.
